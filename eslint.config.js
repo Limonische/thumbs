@@ -11,7 +11,14 @@ const allowImportsFromLowerLayers = (layer, index) => ({
   rules: {
     'no-restricted-imports': [
       'error',
-      { patterns: [{ regex: `^#src/(${LAYERS.slice(0, index).join('|')})/`, message: 'Import lower layers only' }] },
+      {
+        patterns: [
+          {
+            regex: `^#src/(cli$|program$|(${LAYERS.slice(0, index).join('|')})/)`,
+            message: 'Import lower layers only',
+          },
+        ],
+      },
     ],
   },
 })

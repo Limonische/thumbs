@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import type { ThumbnailJob } from '#src/infrastructure/queue/JobProducerInterface'
+import type { ThumbnailJob } from '#src/infrastructure/queue/ThumbnailJob'
 
 export const createJobId = ({ path, size, modifiedAt }: ThumbnailJob) => {
   const hash = createHash('sha256')

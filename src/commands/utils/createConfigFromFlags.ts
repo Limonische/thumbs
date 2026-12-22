@@ -10,7 +10,7 @@ export type ConfigFlags = {
   settle?: string
 }
 
-export const readConfig = (flags: ConfigFlags, source?: string): AppConfig =>
+export const createConfigFromFlags = (flags: ConfigFlags, source?: string): AppConfig =>
   loadConfig(
     {
       SOURCE_DIR: source,

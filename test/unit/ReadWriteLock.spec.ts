@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import InterruptedException from '#src/shared/exceptions/InterruptedException'
-import ExclusiveLock from '#src/shared/resilience/ExclusiveLock'
+import ReadWriteLock from '#src/shared/resilience/ReadWriteLock'
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
 const { signal } = new AbortController()
@@ -17,9 +17,9 @@ const createTask = () => {
   }
 }
 
-describe('ExclusiveLock', () => {
+describe('ReadWriteLock', () => {
   it('lets shared tasks overlap', async () => {
-    const lock = new ExclusiveLock()
+    const lock = new ReadWriteLock()
     const [first, second] = [createTask(), createTask()]
 
     void lock.runShared(first.run, signal)
@@ -31,7 +31,7 @@ describe('ExclusiveLock', () => {
   })
 
   it('runs an exclusive task alone and holds back later tasks', async () => {
-    const lock = new ExclusiveLock()
+    const lock = new ReadWriteLock()
     const [earlier, exclusive, later] = [createTask(), createTask(), createTask()]
 
     void lock.runShared(earlier.run, signal)
@@ -52,7 +52,7 @@ describe('ExclusiveLock', () => {
   })
 
   it('runs exclusive tasks one after another', async () => {
-    const lock = new ExclusiveLock()
+    const lock = new ReadWriteLock()
     const [first, second] = [createTask(), createTask()]
 
     void lock.runExclusive(first.run, signal)
@@ -66,14 +66,14 @@ describe('ExclusiveLock', () => {
   })
 
   it('releases the lock when a task fails and passes on the error', async () => {
-    const lock = new ExclusiveLock()
+    const lock = new ReadWriteLock()
 
     await expect(lock.runExclusive(() => Promise.reject(new Error('broken')), signal)).rejects.toThrow('broken')
     await expect(lock.runShared(() => Promise.resolve('done'), signal)).resolves.toBe('done')
   })
 
   it('gives up its place when interrupted while waiting', async () => {
-    const lock = new ExclusiveLock()
+    const lock = new ReadWriteLock()
     const controller = new AbortController()
     const [earlier, exclusive, later] = [createTask(), createTask(), createTask()]
 

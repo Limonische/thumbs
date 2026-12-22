@@ -1,9 +1,9 @@
 import { sql } from 'drizzle-orm'
 
-import { connectToDatabase } from '#src/infrastructure/database/connectToDatabase'
+import { createDatabaseConnection } from '#src/infrastructure/database/createDatabaseConnection'
 
 export const createTestDatabase = async (databaseUrl?: string) => {
-  const connection = await connectToDatabase({ databaseUrl })
+  const connection = await createDatabaseConnection({ databaseUrl })
 
   await connection.migrate()
 

@@ -1,4 +1,4 @@
-import type { Database } from '#src/infrastructure/database/connectToDatabase'
+import type { Database } from '#src/infrastructure/database/createDatabaseConnection'
 import { withDatabaseErrors } from '#src/infrastructure/database/toDatabaseError'
 
 export default abstract class DatabaseRepository {

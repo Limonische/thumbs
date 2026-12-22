@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import SourceFolder from '#src/infrastructure/filesystem/SourceFolder'
 import UnavailableException from '#src/shared/exceptions/UnavailableException'
-import MemoryFileSystem from '#test/fakes/MemoryFileSystem'
+import MemoryFileSystem from '#test/helpers/MemoryFileSystem'
 
 describe('SourceFolder', () => {
   it('is available when it has any content', async () => {

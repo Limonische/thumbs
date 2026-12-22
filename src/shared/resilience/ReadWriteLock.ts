@@ -1,6 +1,6 @@
 import { abortable } from '#src/shared/utils/waiting'
 
-export default class ExclusiveLock {
+export default class ReadWriteLock {
   private activeShared = 0
   private waitingExclusive = 0
   private isExclusive = false

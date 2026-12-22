@@ -3,9 +3,9 @@ import type { Logger } from 'pino'
 
 import { createJobId } from '#src/infrastructure/queue/createJobId'
 import type JobProducerInterface from '#src/infrastructure/queue/JobProducerInterface'
-import type { ThumbnailJob } from '#src/infrastructure/queue/JobProducerInterface'
 import { CLOSE_DEADLINE_MS, MAX_ATTEMPTS, RETRY_BACKOFF_MS } from '#src/infrastructure/queue/limits'
 import RedisConnection, { createQueueName } from '#src/infrastructure/queue/RedisConnection'
+import type { ThumbnailJob } from '#src/infrastructure/queue/ThumbnailJob'
 import UnavailableException from '#src/shared/exceptions/UnavailableException'
 import { settlesWithin } from '#src/shared/utils/waiting'
 

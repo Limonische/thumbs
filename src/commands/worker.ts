@@ -2,12 +2,12 @@ import { once } from 'node:events'
 
 import type { Command } from 'commander'
 
+import type { ConfigFlags } from '#src/commands/utils/createConfigFromFlags'
+import { createConfigFromFlags } from '#src/commands/utils/createConfigFromFlags'
 import type { CommandContext } from '#src/commands/utils/executeCommand'
 import { executeCommand } from '#src/commands/utils/executeCommand'
 import ExitCode from '#src/commands/utils/ExitCode'
 import { addOutputOption, addProcessingOptions, addSourceArgument } from '#src/commands/utils/options'
-import type { ConfigFlags } from '#src/commands/utils/readConfig'
-import { readConfig } from '#src/commands/utils/readConfig'
 import { requireRedisUrl } from '#src/config'
 import { assertFfmpegAvailable } from '#src/features/thumbnail/FfmpegProcess'
 import type { OpenDatabase } from '#src/infrastructure/database/openDatabase'
@@ -17,8 +17,8 @@ import MetricsServer from '#src/infrastructure/metrics/MetricsServer'
 import BullMqConsumer from '#src/infrastructure/queue/BullMqConsumer'
 import BullMqProducer from '#src/infrastructure/queue/BullMqProducer'
 import { assertRedisAvailable } from '#src/infrastructure/queue/RedisConnection'
-import type { Services } from '#src/setup/createServices'
-import { createServices } from '#src/setup/createServices'
+import type { Dependencies } from '#src/setup/createDependencies'
+import { createDependencies } from '#src/setup/createDependencies'
 import { createThumbnailService } from '#src/setup/createThumbnailService'
 import InterruptedException from '#src/shared/exceptions/InterruptedException'
 import OutageGuard from '#src/shared/resilience/OutageGuard'
@@ -27,14 +27,18 @@ import { delay } from '#src/shared/utils/waiting'
 const FIRST_SCAN_POLL_MS = 1_000
 
 type WorkerOptions = {
-  services: Services
+  dependencies: Dependencies
   database: OpenDatabase
   libraryId: string
   redisUrl: string
   signal: AbortSignal
 }
 
-const waitForFirstScan = async ({ sources }: OpenDatabase, { sourceDir, logger }: Services, signal: AbortSignal) => {
+const waitForFirstScan = async (
+  { sources }: OpenDatabase,
+  { sourceDir, logger }: Dependencies,
+  signal: AbortSignal,
+) => {
   let source = await sources.find(sourceDir)
 
   if (!source) logger.info({ sourceDir }, 'Waiting for the first scan')
@@ -47,8 +51,8 @@ const waitForFirstScan = async ({ sources }: OpenDatabase, { sourceDir, logger }
   return source
 }
 
-const processQueue = async ({ services, database, libraryId, redisUrl, signal }: WorkerOptions) => {
-  const { config, sourceDir, stuck, logger } = services
+const processQueue = async ({ dependencies, database, libraryId, redisUrl, signal }: WorkerOptions) => {
+  const { config, sourceDir, stuck, logger } = dependencies
   const { concurrency, jobLockMs } = config
 
   const consumer = new BullMqConsumer(
@@ -59,7 +63,7 @@ const processQueue = async ({ services, database, libraryId, redisUrl, signal }:
   const producer = new BullMqProducer(redisUrl, { libraryId }, logger)
   const observer = new MetricsObserver({ stuck, countWaiting: () => producer.countWaiting() })
   const outages = new OutageGuard({ maxWaitMs: Infinity }, logger)
-  const thumbnailService = createThumbnailService({ ...services, database, outages, observer })
+  const thumbnailService = createThumbnailService({ ...dependencies, database, outages, observer })
   const metricsServer = new MetricsServer(observer, {
     redis: () => consumer.ping(),
     database: () => database.connection.ping(),
@@ -81,8 +85,8 @@ const processQueue = async ({ services, database, libraryId, redisUrl, signal }:
 }
 
 const work = (source: string | undefined, flags: ConfigFlags) => async (context: CommandContext) => {
-  const services = await createServices(readConfig(flags, source), context.watchStuckOperations)
-  const { config, logger } = services
+  const dependencies = await createDependencies(createConfigFromFlags(flags, source), context.watchStuckOperations)
+  const { config, logger } = dependencies
   const { signal } = context
   const redisUrl = requireRedisUrl(config)
 
@@ -92,9 +96,9 @@ const work = (source: string | undefined, flags: ConfigFlags) => async (context:
   const database = await openDatabase(config)
 
   try {
-    const { libraryId } = await waitForFirstScan(database, services, signal)
+    const { libraryId } = await waitForFirstScan(database, dependencies, signal)
 
-    await processQueue({ services, database, libraryId, redisUrl, signal })
+    await processQueue({ dependencies, database, libraryId, redisUrl, signal })
   } catch (error) {
     if (!(error instanceof InterruptedException)) throw error
   } finally {

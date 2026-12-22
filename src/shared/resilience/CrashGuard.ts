@@ -1,9 +1,9 @@
-import ExclusiveLock from '#src/shared/resilience/ExclusiveLock'
+import ReadWriteLock from '#src/shared/resilience/ReadWriteLock'
 
 const MAX_CRASHES = 3
 
 export default class CrashGuard {
-  private readonly lock = new ExclusiveLock()
+  private readonly lock = new ReadWriteLock()
 
   constructor(private readonly maxCrashes = MAX_CRASHES) {}
 

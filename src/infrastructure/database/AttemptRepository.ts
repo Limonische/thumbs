@@ -5,7 +5,7 @@ import DatabaseRepository from '#src/infrastructure/database/DatabaseRepository'
 import { attempts, videos } from '#src/infrastructure/database/schema'
 import { matchesJob } from '#src/infrastructure/database/VideoRepository'
 import VideoStatus from '#src/infrastructure/database/VideoStatus'
-import type { ThumbnailJob } from '#src/infrastructure/queue/JobProducerInterface'
+import type { ThumbnailJob } from '#src/infrastructure/queue/ThumbnailJob'
 
 export type StartedAttempt = {
   id: number

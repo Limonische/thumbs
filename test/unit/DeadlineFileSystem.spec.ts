@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DeadlineFileSystem from '#src/infrastructure/filesystem/DeadlineFileSystem'
 import type { DirectoryEntry, FileInfo } from '#src/infrastructure/filesystem/FileSystemInterface'
 import StuckOperationsTracker from '#src/shared/resilience/StuckOperationsTracker'
-import MemoryFileSystem from '#test/fakes/MemoryFileSystem'
+import MemoryFileSystem from '#test/helpers/MemoryFileSystem'
 
 const DEADLINE_MS = 30_000
 

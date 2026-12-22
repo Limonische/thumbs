@@ -6,12 +6,12 @@ import VideoScanner from '#src/features/scan/VideoScanner'
 import { videos } from '#src/infrastructure/database/schema'
 import VideoRepository from '#src/infrastructure/database/VideoRepository'
 import VideoStatus from '#src/infrastructure/database/VideoStatus'
-import type { TestDatabase } from '#test/fakes/createTestDatabase'
-import { createTestDatabase } from '#test/fakes/createTestDatabase'
-import MemoryFileSystem from '#test/fakes/MemoryFileSystem'
-import MemoryStorage from '#test/fakes/MemoryStorage'
-import RecordingProducer from '#test/fakes/RecordingProducer'
-import { silentLogger } from '#test/fakes/silentLogger'
+import type { TestDatabase } from '#test/helpers/createTestDatabase'
+import { createTestDatabase } from '#test/helpers/createTestDatabase'
+import MemoryFileSystem from '#test/helpers/MemoryFileSystem'
+import MemoryStorage from '#test/helpers/MemoryStorage'
+import RecordingProducer from '#test/helpers/RecordingProducer'
+import { silentLogger } from '#test/helpers/silentLogger'
 
 describe('ScanService', () => {
   let connection: TestDatabase

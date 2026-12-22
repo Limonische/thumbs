@@ -2,11 +2,11 @@ import ScanService from '#src/features/scan/ScanService'
 import VideoScanner from '#src/features/scan/VideoScanner'
 import type { OpenDatabase } from '#src/infrastructure/database/openDatabase'
 import type JobProducerInterface from '#src/infrastructure/queue/JobProducerInterface'
-import type { Services } from '#src/setup/createServices'
+import type { Dependencies } from '#src/setup/createDependencies'
 
 const WATCH_SETTLE_MS = 10_000
 
-export type CreateScanOptions = Services & {
+export type CreateScanOptions = Dependencies & {
   verify: boolean
   watch: boolean
   database: OpenDatabase

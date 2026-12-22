@@ -1,13 +1,13 @@
 import type { Command } from 'commander'
 
+import { createConfigFromFlags } from '#src/commands/utils/createConfigFromFlags'
 import { executeCommand } from '#src/commands/utils/executeCommand'
 import ExitCode from '#src/commands/utils/ExitCode'
-import { readConfig } from '#src/commands/utils/readConfig'
 import { requireDatabaseUrl } from '#src/config'
-import { connectToDatabase } from '#src/infrastructure/database/connectToDatabase'
+import { createDatabaseConnection } from '#src/infrastructure/database/createDatabaseConnection'
 
 const migrate = async () => {
-  const connection = await connectToDatabase({ databaseUrl: requireDatabaseUrl(readConfig({})) })
+  const connection = await createDatabaseConnection({ databaseUrl: requireDatabaseUrl(createConfigFromFlags({})) })
 
   try {
     await connection.migrate()

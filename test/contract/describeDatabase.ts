@@ -11,8 +11,8 @@ import SourceMismatchException from '#src/infrastructure/database/SourceMismatch
 import SourceRepository from '#src/infrastructure/database/SourceRepository'
 import VideoRepository from '#src/infrastructure/database/VideoRepository'
 import VideoStatus from '#src/infrastructure/database/VideoStatus'
-import { createJob } from '#test/fakes/createJob'
-import type { TestDatabase } from '#test/fakes/createTestDatabase'
+import { createJob } from '#test/helpers/createJob'
+import type { TestDatabase } from '#test/helpers/createTestDatabase'
 
 const file = { path: 'a.mp4', size: 100, modifiedAt: 1_000 }
 

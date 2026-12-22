@@ -7,11 +7,11 @@ import VideoRepository from '#src/infrastructure/database/VideoRepository'
 import VideoStatus from '#src/infrastructure/database/VideoStatus'
 import SourceFolder from '#src/infrastructure/filesystem/SourceFolder'
 import UnavailableException from '#src/shared/exceptions/UnavailableException'
-import type { TestDatabase } from '#test/fakes/createTestDatabase'
-import { createTestDatabase } from '#test/fakes/createTestDatabase'
-import MemoryFileSystem from '#test/fakes/MemoryFileSystem'
-import MemoryStorage from '#test/fakes/MemoryStorage'
-import { silentLogger } from '#test/fakes/silentLogger'
+import type { TestDatabase } from '#test/helpers/createTestDatabase'
+import { createTestDatabase } from '#test/helpers/createTestDatabase'
+import MemoryFileSystem from '#test/helpers/MemoryFileSystem'
+import MemoryStorage from '#test/helpers/MemoryStorage'
+import { silentLogger } from '#test/helpers/silentLogger'
 
 describe('PruneService', () => {
   let connection: TestDatabase

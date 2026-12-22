@@ -51,6 +51,8 @@ These six files cover the main path:
 
 ```
 src/
+  cli.ts            starts here
+  program.ts        registers the commands
   config.ts         all settings
 
   commands/         what you can type, one file each
@@ -74,8 +76,8 @@ src/
     utils/
 ```
 
-- **Imports:** `commands`, `setup`, `features`, `infrastructure` and `shared` only import from the ones after them in this list. ESLint checks this.
-- **File names:** a file is named after what it exports, `S3Storage.ts` for a class and `createStorage.ts` for a function.
+- **Imports:** `commands`, `setup`, `features`, `infrastructure` and `shared` only import from the ones after them in this list, and all of them may use `config.ts`. ESLint checks this.
+- **File names:** a file is named after what it exports, `S3Storage.ts` for a class and `createStorage.ts` for a function. Commands are named as you type them, and files with several exports after their topic, like `config.ts`.
 
 [`docs/design.md`](docs/design.md) explains the decisions and what happens when things go wrong.
 
@@ -100,7 +102,7 @@ src/
 | Image size               | `SCALE` in `ffmpegParameters.ts`                                                                  |
 | Image format             | `imageFormat.ts`                                                                                  |
 | Which frame is chosen    | `SPOTS` in `BestFrameProcess.ts` for where to look, `scoreFrame.ts` for what counts as good       |
-| Which videos are skipped | `isVideo` in `VideoScanner.ts` by name, `readVideo` by size or age                                |
+| Which videos are skipped | `VideoScanner.ts`: `isVideo` knows the name, `readVideo` also the size and date                   |
 | Video extensions         | The `VIDEO_EXTENSIONS` setting, or its default in `config.ts`                                     |
 | Errors without a retry   | `PERMANENT_ERRORS` in `ffmpegErrors.ts`                                                           |
 | Another storage          | Implement `ThumbnailStorageInterface`, then add it to `createStorage.ts` and `config.ts`          |
@@ -125,7 +127,7 @@ The thumbnails are at <http://localhost:8888/buckets/thumbnails/>. Set `VIDEOS_D
 
 ```sh
 pnpm check                # lint, formatting, types and unit tests
-pnpm test:contract        # the shared storage and queue tests on real S3 and Redis, needs Docker
+pnpm test:contract        # the shared tests on real S3, Redis and Postgres, needs Docker
 pnpm test:integration     # real ffmpeg, crashes and outages, needs Docker and ffmpeg
 ```
 

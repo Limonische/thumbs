@@ -5,7 +5,7 @@ import DatabaseRepository from '#src/infrastructure/database/DatabaseRepository'
 import type { VideoRecord } from '#src/infrastructure/database/schema'
 import { attempts, videos } from '#src/infrastructure/database/schema'
 import VideoStatus from '#src/infrastructure/database/VideoStatus'
-import type { ThumbnailJob } from '#src/infrastructure/queue/JobProducerInterface'
+import type { ThumbnailJob } from '#src/infrastructure/queue/ThumbnailJob'
 
 export type VideoFile = {
   path: string

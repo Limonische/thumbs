@@ -12,9 +12,9 @@ import { assertRedisAvailable } from '#src/infrastructure/queue/RedisConnection'
 import ConfigurationException from '#src/shared/exceptions/ConfigurationException'
 import InterruptedException from '#src/shared/exceptions/InterruptedException'
 import UnavailableException from '#src/shared/exceptions/UnavailableException'
-import { startRedis, startRedisWithPassword } from '#test/containers'
 import { describeQueue } from '#test/contract/describeQueue'
-import { silentLogger } from '#test/fakes/silentLogger'
+import { startRedis, startRedisWithPassword } from '#test/helpers/containers'
+import { silentLogger } from '#test/helpers/silentLogger'
 
 const LOCKS = { lockDurationMs: 30_000, stalledIntervalMs: 30_000 }
 const OPTIONS = { concurrency: 1, maxAttempts: 3, backoffMs: 20 }

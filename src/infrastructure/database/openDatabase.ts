@@ -3,8 +3,8 @@ import { join } from 'node:path'
 
 import type { AppConfig } from '#src/config'
 import AttemptRepository from '#src/infrastructure/database/AttemptRepository'
-import type { DatabaseConnection } from '#src/infrastructure/database/connectToDatabase'
-import { connectToDatabase } from '#src/infrastructure/database/connectToDatabase'
+import type { DatabaseConnection } from '#src/infrastructure/database/createDatabaseConnection'
+import { createDatabaseConnection } from '#src/infrastructure/database/createDatabaseConnection'
 import DatabaseLock from '#src/infrastructure/database/DatabaseLock'
 import SourceRepository from '#src/infrastructure/database/SourceRepository'
 import VideoRepository from '#src/infrastructure/database/VideoRepository'
@@ -22,7 +22,7 @@ const openEmbeddedDatabase = async (dataDir: string): Promise<DatabaseConnection
   const lock = await DatabaseLock.acquire(dataDir)
 
   try {
-    const connection = await connectToDatabase({ dataDir: join(dataDir, 'database') })
+    const connection = await createDatabaseConnection({ dataDir: join(dataDir, 'database') })
 
     await connection.migrate()
 
@@ -43,7 +43,7 @@ const openEmbeddedDatabase = async (dataDir: string): Promise<DatabaseConnection
 export const openDatabase = async ({ databaseUrl, dataDir }: AppConfig, { mustExist = false } = {}) => {
   if (mustExist && !databaseUrl) await assertDatabaseExists(dataDir)
 
-  const connection = databaseUrl ? await connectToDatabase({ databaseUrl }) : await openEmbeddedDatabase(dataDir)
+  const connection = databaseUrl ? await createDatabaseConnection({ databaseUrl }) : await openEmbeddedDatabase(dataDir)
 
   return {
     connection,

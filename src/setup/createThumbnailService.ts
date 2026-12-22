@@ -3,14 +3,14 @@ import ThumbnailGenerator from '#src/features/thumbnail/ThumbnailGenerator'
 import ThumbnailService from '#src/features/thumbnail/ThumbnailService'
 import type { OpenDatabase } from '#src/infrastructure/database/openDatabase'
 import type ProcessingObserverInterface from '#src/infrastructure/metrics/ProcessingObserverInterface'
-import type { Services } from '#src/setup/createServices'
+import type { Dependencies } from '#src/setup/createDependencies'
 import CrashGuard from '#src/shared/resilience/CrashGuard'
 import type OutageGuard from '#src/shared/resilience/OutageGuard'
 
 const KILL_GRACE_MS = 5_000
 const SEARCH_SHARE_OF_TIMEOUT = 0.25
 
-export type CreateThumbnailServiceOptions = Services & {
+export type CreateThumbnailServiceOptions = Dependencies & {
   database: OpenDatabase
   outages: OutageGuard
   observer: ProcessingObserverInterface

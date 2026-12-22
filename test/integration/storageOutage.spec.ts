@@ -7,10 +7,10 @@ import { ListObjectsV2Command } from '@aws-sdk/client-s3'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import AttemptResult from '#src/infrastructure/database/AttemptResult'
-import { connectToDatabase } from '#src/infrastructure/database/connectToDatabase'
+import { createDatabaseConnection } from '#src/infrastructure/database/createDatabaseConnection'
 import { attempts } from '#src/infrastructure/database/schema'
-import type { StartedS3 } from '#test/containers'
-import { S3_CREDENTIALS, startS3 } from '#test/containers'
+import type { StartedS3 } from '#test/helpers/containers'
+import { S3_CREDENTIALS, startS3 } from '#test/helpers/containers'
 import { createProxy } from '#test/integration/createProxy'
 import { FAKE_FFMPEG_PATH, startCli } from '#test/integration/runCli'
 
@@ -59,7 +59,7 @@ describe('storage outage', () => {
     })
 
   const listAttempts = async () => {
-    const connection = await connectToDatabase({ dataDir: join(folder, '.thumbs', 'database') })
+    const connection = await createDatabaseConnection({ dataDir: join(folder, '.thumbs', 'database') })
     const records = await connection.database.select().from(attempts)
 
     await connection.close()

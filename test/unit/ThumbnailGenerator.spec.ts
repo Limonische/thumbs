@@ -10,8 +10,8 @@ import InterruptedException from '#src/shared/exceptions/InterruptedException'
 import PermanentException from '#src/shared/exceptions/PermanentException'
 import UnavailableException from '#src/shared/exceptions/UnavailableException'
 import StuckOperationsTracker from '#src/shared/resilience/StuckOperationsTracker'
-import type { ProcessBehaviour } from '#test/fakes/FakeThumbnailProcess'
-import { failWith, FakeProcessStarter, succeed } from '#test/fakes/FakeThumbnailProcess'
+import type { ProcessBehaviour } from '#test/helpers/FakeThumbnailProcess'
+import { failWith, FakeProcessStarter, succeed } from '#test/helpers/FakeThumbnailProcess'
 
 const TEMPORARY_PREFIX = 'thumbs-generator-test-'
 

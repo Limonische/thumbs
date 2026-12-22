@@ -6,9 +6,9 @@ import { GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import S3Storage from '#src/infrastructure/storage/S3Storage'
-import type { StartedS3 } from '#test/containers'
-import { startS3 } from '#test/containers'
 import { describeStorage } from '#test/contract/describeStorage'
+import type { StartedS3 } from '#test/helpers/containers'
+import { startS3 } from '#test/helpers/containers'
 
 const BUCKET = 'thumbnails'
 

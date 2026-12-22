@@ -1,4 +1,4 @@
-import type { ThumbnailJob } from '#src/infrastructure/queue/JobProducerInterface'
+import type { ThumbnailJob } from '#src/infrastructure/queue/ThumbnailJob'
 
 export type AttemptContext = {
   attempt: number

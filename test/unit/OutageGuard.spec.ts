@@ -4,7 +4,7 @@ import InterruptedException from '#src/shared/exceptions/InterruptedException'
 import UnavailableException from '#src/shared/exceptions/UnavailableException'
 import OutageGuard from '#src/shared/resilience/OutageGuard'
 import OutageTimeoutException from '#src/shared/resilience/OutageTimeoutException'
-import { silentLogger } from '#test/fakes/silentLogger'
+import { silentLogger } from '#test/helpers/silentLogger'
 
 const { signal } = new AbortController()
 

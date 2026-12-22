@@ -1,26 +1,26 @@
 import type { Command } from 'commander'
 
+import type { ConfigFlags } from '#src/commands/utils/createConfigFromFlags'
+import { createConfigFromFlags } from '#src/commands/utils/createConfigFromFlags'
 import type { CommandContext } from '#src/commands/utils/executeCommand'
 import { executeCommand } from '#src/commands/utils/executeCommand'
 import ExitCode from '#src/commands/utils/ExitCode'
 import { formatCount } from '#src/commands/utils/formatCount'
 import type { ScanFlags } from '#src/commands/utils/options'
 import { addOutputOption, addScanOptions, addSourceArgument } from '#src/commands/utils/options'
-import type { ConfigFlags } from '#src/commands/utils/readConfig'
-import { readConfig } from '#src/commands/utils/readConfig'
 import { requireRedisUrl } from '#src/config'
 import WatchService from '#src/features/scan/WatchService'
 import { openDatabase } from '#src/infrastructure/database/openDatabase'
 import BullMqProducer from '#src/infrastructure/queue/BullMqProducer'
 import { assertRedisAvailable } from '#src/infrastructure/queue/RedisConnection'
+import { createDependencies } from '#src/setup/createDependencies'
 import { createScan } from '#src/setup/createScan'
-import { createServices } from '#src/setup/createServices'
 
 type ScanCommandFlags = ConfigFlags & ScanFlags
 
 const scanLibrary = (source: string | undefined, flags: ScanCommandFlags) => async (context: CommandContext) => {
-  const services = await createServices(readConfig(flags, source), context.watchStuckOperations)
-  const { config, sourceDir, sourceFolder, logger } = services
+  const dependencies = await createDependencies(createConfigFromFlags(flags, source), context.watchStuckOperations)
+  const { config, sourceDir, sourceFolder, logger } = dependencies
   const { signal } = context
   const redisUrl = requireRedisUrl(config)
 
@@ -35,7 +35,7 @@ const scanLibrary = (source: string | undefined, flags: ScanCommandFlags) => asy
 
     producer = new BullMqProducer(redisUrl, { libraryId }, logger)
 
-    const scan = createScan({ ...services, verify: flags.verify, watch: flags.watch, database, producer, signal })
+    const scan = createScan({ ...dependencies, verify: flags.verify, watch: flags.watch, database, producer, signal })
 
     if (flags.watch) {
       await new WatchService(scan, { intervalMs: config.intervalMs }, logger).watch(signal)

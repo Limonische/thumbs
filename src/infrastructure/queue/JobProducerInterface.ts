@@ -1,9 +1,4 @@
-export type ThumbnailJob = {
-  videoId: number
-  path: string
-  size: number
-  modifiedAt: number
-}
+import type { ThumbnailJob } from '#src/infrastructure/queue/ThumbnailJob'
 
 export default interface JobProducerInterface {
   enqueue(jobs: ThumbnailJob[]): Promise<void>

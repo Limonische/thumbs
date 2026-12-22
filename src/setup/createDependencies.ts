@@ -14,7 +14,7 @@ import StuckOperationsTracker from '#src/shared/resilience/StuckOperationsTracke
 
 const FILE_SYSTEM_DEADLINE_MS = 30_000
 
-export type Services = {
+export type Dependencies = {
   config: AppConfig
   sourceDir: string
   sourceFolder: SourceFolder
@@ -24,10 +24,10 @@ export type Services = {
   logger: Logger
 }
 
-export const createServices = async (
+export const createDependencies = async (
   config: AppConfig,
   watchStuckOperations: (stuck: StuckOperationsTracker) => void,
-): Promise<Services> => {
+): Promise<Dependencies> => {
   const sourceDir = requireSourceDir(config)
   const stuck = new StuckOperationsTracker(config.concurrency)
   const fileSystem = new DeadlineFileSystem(new NodeFileSystem(), stuck, FILE_SYSTEM_DEADLINE_MS)

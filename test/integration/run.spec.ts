@@ -8,7 +8,7 @@ import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it as baseIt, vi } from 'vitest'
 
 import AttemptResult from '#src/infrastructure/database/AttemptResult'
-import { connectToDatabase } from '#src/infrastructure/database/connectToDatabase'
+import { createDatabaseConnection } from '#src/infrastructure/database/createDatabaseConnection'
 import { attempts } from '#src/infrastructure/database/schema'
 import { createCorruptVideo, createVideo, getImageSize } from '#test/integration/createSamples'
 import { FAKE_FFMPEG_PATH, runCli, startCli } from '#test/integration/runCli'
@@ -41,7 +41,7 @@ const createWorkspace = async () => {
       for (let index = 0; index < count; index++) await writeFile(join(videos, `${index}.mp4`), 'video')
     },
     listAttempts: async () => {
-      const connection = await connectToDatabase({ dataDir: join(folder, '.thumbs', 'database') })
+      const connection = await createDatabaseConnection({ dataDir: join(folder, '.thumbs', 'database') })
       const records = await connection.database.select().from(attempts)
 
       await connection.close()
@@ -298,7 +298,7 @@ describe.concurrent('thumbs run', () => {
     await run()
     expect((await prune()).stdout).toBe('Nothing to remove\n')
 
-    const connection = await connectToDatabase({ dataDir: join(folder, '.thumbs', 'database') })
+    const connection = await createDatabaseConnection({ dataDir: join(folder, '.thumbs', 'database') })
 
     await connection.database.execute(
       sql`update videos set "missingSince" = now() - interval '8 days' where path = 'a.mp4'`,
@@ -323,7 +323,7 @@ describe.concurrent('thumbs run', () => {
     await rm(join(videos, 'a.mp4'))
     await run([videos, '--output', other])
 
-    const connection = await connectToDatabase({ dataDir: join(folder, '.thumbs', 'database') })
+    const connection = await createDatabaseConnection({ dataDir: join(folder, '.thumbs', 'database') })
 
     await connection.database.execute(
       sql`update videos set "missingSince" = now() - interval '8 days' where path = 'a.mp4'`,

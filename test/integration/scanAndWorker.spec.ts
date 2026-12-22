@@ -8,10 +8,10 @@ import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it as baseIt } from 'vitest'
 
 import AttemptResult from '#src/infrastructure/database/AttemptResult'
-import type { DatabaseConnection } from '#src/infrastructure/database/connectToDatabase'
-import { connectToDatabase } from '#src/infrastructure/database/connectToDatabase'
+import type { DatabaseConnection } from '#src/infrastructure/database/createDatabaseConnection'
+import { createDatabaseConnection } from '#src/infrastructure/database/createDatabaseConnection'
 import { attempts, videos } from '#src/infrastructure/database/schema'
-import { startPostgres, startRedis } from '#test/containers'
+import { startPostgres, startRedis } from '#test/helpers/containers'
 import { FAKE_FFMPEG_PATH, runCli, startCli } from '#test/integration/runCli'
 
 const POLL = { timeout: 30_000, interval: 50 }
@@ -41,7 +41,7 @@ const createWorkspace = async () => {
     JOB_LOCK_SECONDS: '2',
     METRICS_PORT: '0',
   }
-  const connection = await connectToDatabase({ databaseUrl: databaseUrl.href })
+  const connection = await createDatabaseConnection({ databaseUrl: databaseUrl.href })
   const workers: ReturnType<typeof startCli>[] = []
 
   const run = (command: string, env: Record<string, string> = {}) =>
@@ -101,7 +101,7 @@ const it = baseIt.extend<{ workspace: Workspace; otherWorkspace: Workspace }>({
 describe.concurrent('thumbs scan and worker', () => {
   beforeAll(async () => {
     ;[postgres, redis] = await Promise.all([startPostgres(), startRedis()])
-    admin = await connectToDatabase({ databaseUrl: postgres.getConnectionUri() })
+    admin = await createDatabaseConnection({ databaseUrl: postgres.getConnectionUri() })
   })
 
   afterAll(async () => {

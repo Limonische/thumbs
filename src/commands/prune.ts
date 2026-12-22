@@ -1,16 +1,16 @@
 import type { Command } from 'commander'
 
+import type { ConfigFlags } from '#src/commands/utils/createConfigFromFlags'
+import { createConfigFromFlags } from '#src/commands/utils/createConfigFromFlags'
 import type { CommandContext } from '#src/commands/utils/executeCommand'
 import { executeCommand } from '#src/commands/utils/executeCommand'
 import ExitCode from '#src/commands/utils/ExitCode'
 import { formatCount } from '#src/commands/utils/formatCount'
 import { addDataOption, addOutputOption, addSourceArgument } from '#src/commands/utils/options'
-import type { ConfigFlags } from '#src/commands/utils/readConfig'
-import { readConfig } from '#src/commands/utils/readConfig'
 import type { PruneSummary } from '#src/features/prune/PruneService'
 import PruneService from '#src/features/prune/PruneService'
 import { openDatabase } from '#src/infrastructure/database/openDatabase'
-import { createServices } from '#src/setup/createServices'
+import { createDependencies } from '#src/setup/createDependencies'
 
 type PruneFlags = ConfigFlags & {
   apply: boolean
@@ -58,8 +58,8 @@ const report = (summary: PruneSummary, apply: boolean) => {
 }
 
 const prune = (source: string | undefined, flags: PruneFlags) => async (context: CommandContext) => {
-  const { config, sourceDir, ...services } = await createServices(
-    readConfig(flags, source),
+  const { config, sourceDir, ...dependencies } = await createDependencies(
+    createConfigFromFlags(flags, source),
     context.watchStuckOperations,
   )
   const { videos, sources, connection } = await openDatabase(config, { mustExist: true })
@@ -67,7 +67,7 @@ const prune = (source: string | undefined, flags: PruneFlags) => async (context:
   try {
     await sources.find(sourceDir)
 
-    const pruneService = new PruneService({ ...services, videos })
+    const pruneService = new PruneService({ ...dependencies, videos })
     const { apply, force } = flags
 
     return report(await pruneService.prune({ sourceDir, apply, force, signal: context.signal }), apply)

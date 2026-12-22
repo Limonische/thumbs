@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import VideoScanner from '#src/features/scan/VideoScanner'
 import SourceUnreadableException from '#src/infrastructure/filesystem/SourceUnreadableException'
 import InterruptedException from '#src/shared/exceptions/InterruptedException'
-import MemoryFileSystem from '#test/fakes/MemoryFileSystem'
+import MemoryFileSystem from '#test/helpers/MemoryFileSystem'
 
 describe('VideoScanner', () => {
   let fileSystem: MemoryFileSystem

@@ -79,5 +79,9 @@ const createEmbeddedDatabase = async (dataDir?: string): Promise<DatabaseConnect
   }
 }
 
-export const connectToDatabase = ({ databaseUrl, dataDir, queryTimeoutMs = QUERY_TIMEOUT_MS }: DatabaseOptions) =>
+export const createDatabaseConnection = ({
+  databaseUrl,
+  dataDir,
+  queryTimeoutMs = QUERY_TIMEOUT_MS,
+}: DatabaseOptions) =>
   databaseUrl ? createPostgresDatabase(databaseUrl, queryTimeoutMs) : createEmbeddedDatabase(dataDir)
