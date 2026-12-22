@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
+import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
 import { settlesWithin } from '#src/common/utils/settlesWithin'
 import GenerationFailedException from '#src/modules/thumbnail/exceptions/GenerationFailed.exception'
@@ -10,7 +11,12 @@ import GenerationTimeoutException from '#src/modules/thumbnail/exceptions/Genera
 import UnusableVideoException from '#src/modules/thumbnail/exceptions/UnusableVideo.exception'
 import type ThumbnailProcessInterface from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
 import type { StartThumbnailProcess } from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
-import { cleanErrorOutput, findPermanentError, getLastLine } from '#src/modules/thumbnail/utils/errorOutput'
+import {
+  cleanErrorOutput,
+  findDiskError,
+  findPermanentError,
+  getLastLine,
+} from '#src/modules/thumbnail/utils/errorOutput'
 
 export type ThumbnailGeneratorOptions = {
   timeoutMs: number
@@ -31,7 +37,7 @@ export default class ThumbnailGenerator {
   ) {}
 
   public async generate(videoPath: string, signal: AbortSignal): Promise<GeneratedThumbnail> {
-    const folder = await mkdtemp(join(tmpdir(), this.options.temporaryPrefix ?? 'thumbs-'))
+    const folder = await this.createFolder()
     const filePath = join(folder, 'thumbnail.jpg')
     const dispose = () => rm(folder, { recursive: true, force: true })
 
@@ -44,6 +50,14 @@ export default class ThumbnailGenerator {
     }
 
     return { filePath, dispose }
+  }
+
+  private async createFolder() {
+    try {
+      return await mkdtemp(join(tmpdir(), this.options.temporaryPrefix ?? 'thumbs-'))
+    } catch (cause) {
+      throw this.createFolderOutage(cause)
+    }
   }
 
   private async createImage(videoPath: string, filePath: string, signal: AbortSignal) {
@@ -61,7 +75,9 @@ export default class ThumbnailGenerator {
   }
 
   private async waitForExit(process: ThumbnailProcessInterface, signal: AbortSignal) {
-    const completion = process.waitForCompletion()
+    const completion = process.waitForCompletion().catch((cause: unknown) => {
+      throw new UnavailableException('Cannot start ffmpeg', { cause })
+    })
 
     try {
       if (await settlesWithin(completion, this.options.timeoutMs, signal)) return await completion
@@ -82,7 +98,15 @@ export default class ThumbnailGenerator {
     if (!(await settlesWithin(completion, this.options.killGraceMs))) this.stuck.track(completion)
   }
 
+  private createFolderOutage(cause: unknown) {
+    return new UnavailableException(`Cannot use the temporary folder ${tmpdir()}`, { cause })
+  }
+
   private createFailure(exitCode: number, errorOutput: string) {
+    const diskError = findDiskError(errorOutput)
+
+    if (diskError) return this.createFolderOutage(new Error(diskError))
+
     const permanentError = findPermanentError(errorOutput)
 
     if (permanentError) return new UnusableVideoException(permanentError, errorOutput)

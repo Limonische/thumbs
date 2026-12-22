@@ -2,17 +2,19 @@ import type { Job } from 'bullmq'
 import { UnrecoverableError, WaitingError, Worker } from 'bullmq'
 import type { Logger } from 'pino'
 
-import { QUEUE_CLOSE_DEADLINE_MS } from '#src/common/constants/Durations.constant'
+import { CLOSE_DEADLINE_MS, INTERRUPTED_JOBS_DEADLINE_MS } from '#src/common/constants/Durations.constant'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
 import PermanentException from '#src/common/exceptions/Permanent.exception'
 import { settlesWithin } from '#src/common/utils/settlesWithin'
-import { MAX_STALLED_COUNT, QUEUE_NAME } from '#src/modules/queue/constants/Queue.constant'
+import { MAX_STALLED_COUNT } from '#src/modules/queue/constants/Queue.constant'
 import type JobConsumerInterface from '#src/modules/queue/interfaces/JobConsumer.interface'
 import RedisConnection from '#src/modules/queue/Redis.connection'
 import type { ProcessJob } from '#src/modules/queue/types/ProcessJob.type'
 import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
+import { createQueueName } from '#src/modules/queue/utils/createQueueName'
 
 export type BullMqConsumerOptions = {
+  libraryId: string
   concurrency: number
   lockDurationMs: number
   stalledIntervalMs: number
@@ -39,9 +41,10 @@ export default class BullMqConsumer implements JobConsumerInterface {
   }
 
   public start(processJob: ProcessJob) {
-    const { concurrency, lockDurationMs, stalledIntervalMs } = this.options
+    const { libraryId, concurrency, lockDurationMs, stalledIntervalMs } = this.options
+    const queueName = createQueueName(libraryId)
 
-    this.worker = new Worker<ThumbnailJob>(QUEUE_NAME, (job, token) => this.run(job, token, processJob), {
+    this.worker = new Worker<ThumbnailJob>(queueName, (job, token) => this.run(job, token, processJob), {
       connection: this.connection.client,
       concurrency,
       lockDuration: lockDurationMs,
@@ -63,13 +66,15 @@ export default class BullMqConsumer implements JobConsumerInterface {
     await worker.pause(true)
 
     const activeJobs = Promise.allSettled(this.active)
+    const isFinished = (await settlesWithin(activeJobs, deadlineMs)) || (await this.interrupt(activeJobs))
 
-    if (!(await settlesWithin(activeJobs, deadlineMs))) {
-      this.shutdown.abort(new InterruptedException())
-      await activeJobs
-    }
+    await settlesWithin(worker.close(!isFinished), CLOSE_DEADLINE_MS)
+  }
 
-    await settlesWithin(worker.close(), QUEUE_CLOSE_DEADLINE_MS)
+  private async interrupt(activeJobs: Promise<unknown>) {
+    this.shutdown.abort(new InterruptedException())
+
+    return await settlesWithin(activeJobs, INTERRUPTED_JOBS_DEADLINE_MS)
   }
 
   private async run(job: Job<ThumbnailJob>, token: string | undefined, processJob: ProcessJob) {

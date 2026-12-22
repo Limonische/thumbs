@@ -1,0 +1,1 @@
+ALTER TABLE "sources" ADD COLUMN "libraryId" uuid DEFAULT gen_random_uuid() NOT NULL;

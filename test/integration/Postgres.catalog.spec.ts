@@ -70,6 +70,20 @@ describe('Postgres', () => {
     await Promise.all([connection.close(), other.close()])
   })
 
+  it('reports a query that is never answered as an outage, and closes all the same', async () => {
+    const connection = await createDatabase({ databaseUrl: container.getConnectionUri(), queryTimeoutMs: 200 })
+    const query = withDatabaseErrors(() => connection.database.execute(sql`select pg_sleep(20)`))
+
+    await expect(query).rejects.toThrow(UnavailableException)
+    void connection.database.transaction(() => new Promise(() => undefined))
+    await sleep(200)
+
+    const startedAt = performance.now()
+
+    await connection.close()
+    expect(performance.now() - startedAt).toBeLessThan(5_000)
+  })
+
   it('reports an unreachable server as an outage', async () => {
     const connection = await createDatabase({ databaseUrl: 'postgres://user:password@127.0.0.1:1/thumbs' })
 

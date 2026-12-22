@@ -56,3 +56,13 @@ export default class RedisConnection {
     this.isLost = false
   }
 }
+
+export const assertRedisAvailable = async (redisUrl: string, logger: Logger) => {
+  const connection = new RedisConnection(redisUrl, {}, logger)
+
+  try {
+    await connection.ping()
+  } finally {
+    connection.close()
+  }
+}

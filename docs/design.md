@@ -62,7 +62,7 @@ B is the target architecture. A and C are also available, because they differ on
 - **The database records what is known about each video and what happened to it.**
 - **Storage holds the images.**
 
-One database and one output location serve one source folder. The first scan saves the source path in the database, and every later command that uses a different one stops with exit code 2. Otherwise, scanning a second folder would mark the first one's videos missing and overwrite thumbnails with equal paths. `--relocate` accepts a folder that has moved.
+One database and one output location serve one source folder. The first scan saves the source path in the database, once it has been able to read the folder, and every later command that uses a different one stops with exit code 2. Workers never choose the source folder: they wait for the first scan. The database also holds a random library ID, which names the queue, so several libraries can share one Redis. Otherwise, scanning a second folder would mark the first one's videos missing and overwrite thumbnails with equal paths. `--relocate` accepts a folder that has moved.
 
 Every worker needs the source folder mounted at the same path, because ffmpeg takes a path.
 
@@ -174,6 +174,14 @@ export default interface JobConsumerInterface {
 | `lastSeenAt`         | Updated by every scan that finds the file                   |
 | `missingSince`       | Set when a complete scan no longer finds it                 |
 
+**`sources`**
+
+| Column      | Notes                                             |
+| ----------- | ------------------------------------------------- |
+| `id`        | Always 1, so there is only one row                |
+| `path`      | The source folder                                 |
+| `libraryId` | Random, names the queue and survives `--relocate` |
+
 **`attempts`**
 
 | Column                    | Notes                                                                                                      |
@@ -186,14 +194,16 @@ export default interface JobConsumerInterface {
 
 IDs are 64-bit, because the upsert in every scan uses up one ID per known video.
 
-Postgres serves the distributed setup. `thumbs run` uses PGlite, which is Postgres embedded in the process, stored in `DATA_DIR`. Both use one schema and one set of migrations. PGlite allows one process at a time, so commands take a lock file and fail with a clear message if another one is running. Setting `DATABASE_URL` makes every command use Postgres.
+Postgres serves the distributed setup. `thumbs run` uses PGlite, which is Postgres embedded in the process, stored in `DATA_DIR`. Both use one schema and one set of migrations. PGlite allows one process at a time, so commands take a lock and fail with a clear message if another one is running. Setting `DATABASE_URL` makes every command use Postgres.
+
+The lock is a folder, because renaming one into place is atomic on every file system, including exFAT, which has no hard links. It names its host and process. A lock left by a crash is taken over if that process is gone from the same host. A lock from another host is never taken over, since its processes cannot be seen from here: two containers sharing a folder even have the same process ID.
 
 ## 6. Behaviour
 
 ### Scanning
 
 1. Walk the tree one directory at a time. Skip symlinks, which avoids loops, and skip the output folder.
-2. Keep files with a known video extension, compared without case. The list is configurable.
+2. Keep files with a known video extension, compared without case. The list is configurable. Skip names starting with `._`, which macOS writes next to files on some external drives.
 3. Record files in batches of 500:
    - new, or size or modified time changed: `pending`, with `lastError` and `unfinishedAttempts` reset
    - unchanged: update `lastSeenAt` and clear `missingSince`
@@ -225,19 +235,23 @@ The job ID is `thumb-` plus a SHA-256 hash of path, size and modified time. Over
 
 ### Failures
 
-| Failure                                          | Handling                                                                             |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| ffmpeg reports a corrupt file or no video stream | Fail immediately, no retry                                                           |
-| Any other error for one video                    | Up to 3 attempts, exponential backoff from 5 seconds with jitter                     |
-| Storage, database or source folder unavailable   | Wait and retry in place, without using up an attempt                                 |
-| Longer than the timeout (default 2 minutes)      | Kill, wait up to 5 seconds, count as a failed attempt                                |
-| Process still alive 5 seconds after the kill     | Release the slot and count the process as stuck until it exits                       |
-| File system call longer than 30 seconds          | Fail the attempt and count the call as stuck until it returns                        |
-| Worker crash                                     | BullMQ hands the job to another worker, up to the limit of three unfinished attempts |
+| Failure                                           | Handling                                                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| ffmpeg reports a corrupt file or no video stream  | Fail immediately, no retry                                                           |
+| Any other error for one video                     | Up to 3 attempts, exponential backoff from 5 seconds with jitter                     |
+| Storage, database or source folder unavailable    | Wait and retry in place, without using up an attempt                                 |
+| Longer than the timeout (default 2 minutes)       | Kill, wait up to 5 seconds, count as a failed attempt                                |
+| Process still alive 5 seconds after the kill      | Release the slot and count the process as stuck until it exits                       |
+| Reading the source takes longer than 30 seconds   | Fail the attempt and count the call as stuck until it returns                        |
+| Writing to the output folder takes that long      | Count the call as stuck and treat it as an outage                                    |
+| Temporary folder unusable, or ffmpeg cannot start | Wait and retry in place, because every video would fail                              |
+| Worker crash                                      | BullMQ hands the job to another worker, up to the limit of three unfinished attempts |
 
 Permanent errors are recognised by known stderr messages. Unknown messages are retried, since a needless retry costs less than a wrongly abandoned video. One failed video never stops a run.
 
-`kill` sends `SIGKILL`, since ffmpeg only writes to a temporary folder and has nothing to clean up. A process can survive it only while frozen inside the operating system, usually on a disconnected network drive. File system calls can freeze in the same way, so both are counted together. Once that number reaches the concurrency limit, the worker starts no more jobs and reports itself as not ready until some finish. This stops work piling up on a dead drive.
+ffmpeg runs in its own process group. Otherwise Ctrl+C in a terminal would reach it too, and the active videos would count as failed.
+
+`kill` sends `SIGKILL`, since ffmpeg only writes to a temporary folder and has nothing to clean up. A process can survive it only while frozen inside the operating system, usually on a disconnected network drive. File system calls can freeze in the same way, so both are counted together. Once that number reaches the concurrency limit, the worker starts no more jobs and reports itself as not ready until some finish. This stops work piling up on a dead drive. A path with a stuck call is not touched again until that call returns, so a frozen folder counts once, however often it is scanned.
 
 Frozen file system calls also occupy Node's thread pool, which has 4 threads by default and is shared with DNS lookups. The pool is therefore sized above the concurrency limit.
 
@@ -248,6 +262,8 @@ If Redis is down, workers wait for it. A scan gives up after about 10 seconds: a
 ### Shutdown
 
 On `SIGINT` or `SIGTERM`, stop taking jobs and let active ones finish for up to 30 seconds. After that, kill ffmpeg, record the attempt as `interrupted` and hand the job back to the queue, where another worker can take it at once without losing an attempt. The video stays `pending`. An in-process run leaves it for the next run. If Redis is down at that moment, the job returns by itself once its lock expires. The deadline is ours because BullMQ's `close()` has no timeout.
+
+Nothing can hold up a shutdown for much longer. A call to storage or the database that is still running after the 30 seconds gets one more second and is then abandoned, so that the interruption can still be recorded. All jobs together get 3 seconds for that, and closing each connection up to 3 more. Without this, an S3 server that accepts connections but never answers would delay the exit by more than a minute, and a container runtime would kill the worker first. Queries that get no answer within a minute count as an outage.
 
 BullMQ counts each recovery after a crash as a stall and by default allows only one. The limit is raised to 10, so that our own limit on crashes is reached first. If BullMQ ever does give up, the video is still `pending`, so the next scan queues it again.
 
@@ -264,7 +280,7 @@ The key mirrors the source tree and keeps the original extension: `trips/a.mp4` 
 - **Local:** copy to a temporary name in the destination folder, then rename.
 - **S3:** a single upload, which S3 publishes only when complete.
 
-An error is an outage when it would hit every video: a full or read-only disk, an unusable output folder, no connection, a 5xx, 429 or 403 response, or a missing bucket. Anything else, such as a name that is too long, fails only the video concerned.
+An error is an outage when it would hit every video: a full or read-only disk, an unusable or frozen output folder, no connection, a 5xx, 429 or 403 response, a missing bucket, a wrong region or expired credentials. Anything else, such as a name that is too long, fails only the video concerned.
 
 ### Pruning
 
@@ -317,7 +333,7 @@ BullMQ 6 can also run on Postgres, which would remove Redis from the setup. Redi
 ## 9. Code style
 
 - **Formatting:** 120 columns, 2 spaces, no semicolons, single quotes, trailing commas, `x => x`.
-- **Files:** one class, interface or enum per file, as the default export, named by role: `Video.scanner.ts`, `S3.storage.ts`, `Thumbnail.storage.interface.ts`, `VideoStatus.enum.constant.ts`. Types and utility functions use named exports. Utility files use camelCase.
+- **Files:** one class, interface or enum per file, as the default export, named by role: `Video.scanner.ts`, `S3.storage.ts`, `ThumbnailStorage.interface.ts`, `VideoStatus.enum.constant.ts`. Types and utility functions use named exports. Utility files use camelCase.
 - **Folders:** `src/modules/<feature>/` with `config`, `constants`, `interfaces`, `types` and `exceptions` inside when needed. Shared code goes in `src/common`.
 - **Classes:** explicit `public` and `private` on every member except constructors, `private readonly` constructor parameters, contracts suffixed `Interface`.
 - **Imports:** built-ins, then packages, then project files, separated by blank lines. Absolute project paths, no `../..`. `import type` for types.
@@ -344,12 +360,12 @@ src/
   cli.ts
   commands/        Run.command.ts, Scan.command.ts, Worker.command.ts, Status.command.ts,
                    RetryFailed.command.ts, Prune.command.ts, Migrate.command.ts
-  common/          config, logger, exceptions, services, shared utils
+  common/          config, logger, exceptions, services, shared utils (may not import modules)
   modules/
     file-system/   Node.file-system.ts, Deadline.file-system.ts, Source.folder.ts
     scanner/       Video.scanner.ts, Scan.service.ts, Watch.service.ts
     thumbnail/     Thumbnail.processor.ts, Thumbnail.generator.ts, Ffmpeg.process.ts
-    storage/       Local.storage.ts, S3.storage.ts
+    storage/       Local.storage.ts, S3.storage.ts, Deadline.storage.ts
     queue/         Memory.queue.ts, BullMq.producer.ts, BullMq.consumer.ts
     catalog/       Video.repository.ts, Attempt.repository.ts, Prune.service.ts
     database/      schema, connections, migrations

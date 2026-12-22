@@ -70,4 +70,23 @@ describe('DeadlineFileSystem', () => {
     await expect(listing).rejects.toThrow('/videos did not respond within 30 seconds')
     expect(stuck.count).toBe(1)
   })
+
+  it('counts a frozen folder once, however often it is scanned', async () => {
+    const memory = new MemoryFileSystem()
+    const fileSystem = new DeadlineFileSystem(memory, stuck, DEADLINE_MS)
+
+    memory.addFile('/videos/a.mp4')
+    memory.freeze('/videos/trips')
+
+    for (let scan = 0; scan < 5; scan++) {
+      const listing = Array.fromAsync(fileSystem.listDirectory('/videos/trips'))
+
+      listing.catch(() => undefined)
+      await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+      await expect(listing).rejects.toThrow('/videos/trips')
+    }
+
+    expect(stuck.count).toBe(1)
+    expect(await Array.fromAsync(fileSystem.listDirectory('/videos'))).toHaveLength(1)
+  })
 })

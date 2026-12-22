@@ -53,10 +53,10 @@ const createWorkspace = async () => {
     addVideos: async (...names: string[]) => {
       await Promise.all(names.map(name => writeFile(join(sourceDir, name), 'video')))
     },
-    scan: async () => {
+    scan: async (env?: Record<string, string>) => {
       expect(await run('migrate')).toMatchObject({ exitCode: 0 })
 
-      return await run('scan')
+      return await run('scan', env)
     },
     startWorker: (env: Record<string, string> = {}) => {
       const worker = startCli(['worker'], { cwd: folder, env: { ...environment, ...env } })
@@ -83,16 +83,20 @@ const createWorkspace = async () => {
 
 type Workspace = Awaited<ReturnType<typeof createWorkspace>>
 
-const it = baseIt.extend<{ workspace: Workspace }>({
-  // Vitest requires the first parameter to be destructured, even when it is empty.
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = await createWorkspace()
+const provideWorkspace = async (use: (workspace: Workspace) => Promise<void>) => {
+  const workspace = await createWorkspace()
 
-    await use(workspace)
-    await workspace.close()
-  },
+  await use(workspace)
+  await workspace.close()
+}
+
+// Vitest requires the first parameter to be destructured, even when it is empty.
+/* eslint-disable no-empty-pattern */
+const it = baseIt.extend<{ workspace: Workspace; otherWorkspace: Workspace }>({
+  workspace: ({}, use) => provideWorkspace(use),
+  otherWorkspace: ({}, use) => provideWorkspace(use),
 })
+/* eslint-enable no-empty-pattern */
 
 describe.concurrent('thumbs scan and worker', () => {
   beforeAll(async () => {
@@ -105,7 +109,7 @@ describe.concurrent('thumbs scan and worker', () => {
     await Promise.all([postgres.stop(), redis.stop()])
   })
 
-  it('queues videos once, processes them and stops cleanly', async ({ workspace }) => {
+  it('queues videos once, processes them and stops cleanly', async ({ workspace, expect }) => {
     await workspace.addVideos('a.mp4', 'b.mp4')
 
     expect((await workspace.scan()).stdout).toContain('Found 2 videos: 2 queued, 0 unchanged')
@@ -128,7 +132,7 @@ describe.concurrent('thumbs scan and worker', () => {
     expect((await completion).exitCode).toBe(0)
   })
 
-  it('finishes a video whose worker was killed', async ({ workspace }) => {
+  it('finishes a video whose worker was killed', async ({ workspace, expect }) => {
     await workspace.addVideos('a.mp4')
     await workspace.scan()
 
@@ -167,7 +171,7 @@ describe.concurrent('thumbs scan and worker', () => {
     expect(crashCount).toBe(3)
   })
 
-  it('hands over a video when it is stopped before the video is finished', async ({ workspace }) => {
+  it('hands over a video when it is stopped before the video is finished', async ({ workspace, expect }) => {
     await workspace.addVideos('a.mp4')
     await workspace.scan()
 
@@ -188,6 +192,36 @@ describe.concurrent('thumbs scan and worker', () => {
 
     await expect.poll(workspace.getStatuses, POLL).toEqual({ 'a.mp4': 'done' })
     expect(await workspace.listAttempts()).toEqual([AttemptResult.INTERRUPTED, AttemptResult.SUCCEEDED])
+  })
+
+  it('waits for the first scan instead of choosing the source folder itself', async ({ workspace, expect }) => {
+    await workspace.addVideos('a.mp4')
+    await workspace.run('migrate')
+
+    const misconfigured = workspace.startWorker({ SOURCE_DIR: workspace.folder })
+    const worker = workspace.startWorker()
+
+    for (const { output } of [misconfigured, worker]) {
+      await expect.poll(() => output.stderr, POLL).toContain('Waiting for the first scan')
+    }
+
+    expect(await workspace.scan()).toMatchObject({ exitCode: 0 })
+    await expect.poll(workspace.getStatuses, POLL).toEqual({ 'a.mp4': 'done' })
+    expect(await misconfigured.completion).toMatchObject({ exitCode: 2 })
+  })
+
+  it('leaves the jobs of another library on the same Redis alone', async ({ workspace, otherWorkspace, expect }) => {
+    const env = { REDIS_URL: redis.getConnectionUrl() }
+
+    await Promise.all([workspace.addVideos('a.mp4', 'b.mp4', 'c.mp4'), otherWorkspace.addVideos('d.mp4')])
+    await workspace.scan(env)
+    await otherWorkspace.scan(env)
+    otherWorkspace.startWorker(env)
+
+    await expect.poll(otherWorkspace.getStatuses, POLL).toEqual({ 'd.mp4': 'done' })
+    workspace.startWorker(env)
+    await expect.poll(workspace.getStatuses, POLL).toEqual({ 'a.mp4': 'done', 'b.mp4': 'done', 'c.mp4': 'done' })
+    expect(await workspace.listAttempts()).toHaveLength(3)
   })
 
   it.for<[string, string, Record<string, string>, string]>([

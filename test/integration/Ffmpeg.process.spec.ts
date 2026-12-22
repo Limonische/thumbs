@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -77,6 +79,32 @@ describe.concurrent('ffmpeg', () => {
 
     await createVideo(path, { size: '1280x720' })
     await expect(createGenerator(1).generate(path, signal)).rejects.toThrow(GenerationTimeoutException)
+  })
+
+  it('survives when no file handles are left to start a process', async () => {
+    const script = `
+      import { openSync } from 'node:fs'
+      import { createFfmpegStarter } from '#src/modules/thumbnail/Ffmpeg.process'
+
+      process.stdout.write('')
+
+      try {
+        for (;;) openSync('/dev/null', 'r')
+      } catch {
+        await createFfmpegStarter('ffmpeg')('a.mp4', 'a.jpg').waitForCompletion().catch(error => {
+          console.log(error.code)
+        })
+      }
+    `
+
+    const running = promisify(execFile)('/bin/sh', [
+      '-c',
+      'ulimit -n 100 && exec "$0" --input-type=module --eval "$1"',
+      process.execPath,
+      script,
+    ])
+
+    await expect(running).resolves.toMatchObject({ stdout: 'EMFILE\n' })
   })
 
   it('checks that ffmpeg is installed', async () => {

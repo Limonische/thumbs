@@ -1,6 +1,5 @@
 import { spawn } from 'node:child_process'
-import type { ChildProcessByStdio } from 'node:child_process'
-import type { Readable } from 'node:stream'
+import type { ChildProcess } from 'node:child_process'
 
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 import type ThumbnailProcessInterface from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
@@ -10,13 +9,14 @@ const MAX_STDERR_LENGTH = 4_096
 const KILLED_EXIT_CODE = 137
 
 export default class FfmpegProcess implements ThumbnailProcessInterface {
-  private readonly process: ChildProcessByStdio<null, null, Readable>
+  private readonly process: ChildProcess
   private readonly completion: Promise<number>
   private stderr = ''
 
   constructor(ffmpegPath: string, parameters: string[]) {
-    this.process = spawn(ffmpegPath, parameters, { stdio: ['ignore', 'ignore', 'pipe'] })
-    this.process.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    // Without "detached", Ctrl+C in a terminal also stops ffmpeg, and the active videos would count as failed.
+    this.process = spawn(ffmpegPath, parameters, { stdio: ['ignore', 'ignore', 'pipe'], detached: true })
+    this.process.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
       this.stderr = (this.stderr + chunk).slice(-MAX_STDERR_LENGTH)
     })
 

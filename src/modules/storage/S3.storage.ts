@@ -13,7 +13,8 @@ import {
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import type ThumbnailStorageInterface from '#src/modules/storage/interfaces/ThumbnailStorage.interface'
 
-const OUTAGE_STATUSES = [403, 429]
+const OUTAGE_STATUSES = [301, 403, 429]
+const OUTAGE_NAMES = ['AuthorizationHeaderMalformed', 'ExpiredToken', 'InvalidToken']
 
 export type S3StorageOptions = {
   bucket: string
@@ -73,6 +74,6 @@ export default class S3Storage implements ThumbnailStorageInterface {
 
     const { httpStatusCode = 500 } = error.$metadata
 
-    return httpStatusCode >= 500 || OUTAGE_STATUSES.includes(httpStatusCode)
+    return httpStatusCode >= 500 || OUTAGE_STATUSES.includes(httpStatusCode) || OUTAGE_NAMES.includes(error.name)
   }
 }

@@ -63,11 +63,11 @@ const prune =
     watchStuckOperations(stuck)
 
     try {
-      await sources.bind(sourceDir, { relocate: false })
+      await sources.find(sourceDir)
 
       const pruneService = new PruneService({
         videos,
-        storage: await createStorage(config),
+        storage: await createStorage(config, stuck),
         fileSystem,
         sourceFolder: new SourceFolder(fileSystem, sourceDir),
         logger: createLogger(config.logLevel),

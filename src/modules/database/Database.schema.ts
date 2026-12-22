@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, index, integer, pgEnum, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import { bigint, check, index, integer, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
 import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
@@ -13,6 +13,7 @@ export const sources = pgTable(
   {
     id: integer().primaryKey().default(1),
     path: text().notNull(),
+    libraryId: uuid().notNull().defaultRandom(),
   },
   table => [check('sources_single_row', sql`${table.id} = 1`)],
 )

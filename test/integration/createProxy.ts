@@ -4,10 +4,17 @@ import { connect, createServer } from 'node:net'
 export const createProxy = async (host: string, port: number) => {
   const sockets = new Set<Socket>()
   let isInterrupted = false
+  let isFrozen = false
 
   const server = createServer(socket => {
     if (isInterrupted) {
       socket.destroy()
+
+      return
+    }
+
+    if (isFrozen) {
+      sockets.add(socket.on('error', () => undefined))
 
       return
     }
@@ -42,6 +49,9 @@ export const createProxy = async (host: string, port: number) => {
     },
     restore: () => {
       isInterrupted = false
+    },
+    freeze: () => {
+      isFrozen = true
     },
     close: () => {
       destroySockets()

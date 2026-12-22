@@ -8,6 +8,7 @@ import InterruptedException from '#src/common/exceptions/Interrupted.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import BullMqConsumer from '#src/modules/queue/BullMq.consumer'
 import BullMqProducer from '#src/modules/queue/BullMq.producer'
+import { assertRedisAvailable } from '#src/modules/queue/Redis.connection'
 import type { ProcessJob } from '#src/modules/queue/types/ProcessJob.type'
 import type { QueueOptions } from '#src/modules/queue/types/QueueOptions.type'
 import { startRedis } from '#test/containers'
@@ -38,10 +39,10 @@ describe('BullMQ', () => {
     await container.stop()
   })
 
-  const createProducer = (options: QueueOptions = OPTIONS) =>
-    new BullMqProducer(container.getConnectionUrl(), options, silentLogger)
-  const createConsumer = (options: QueueOptions = OPTIONS) =>
-    new BullMqConsumer(container.getConnectionUrl(), { ...options, ...LOCKS }, silentLogger)
+  const createProducer = (options: QueueOptions = OPTIONS, libraryId = 'library') =>
+    new BullMqProducer(container.getConnectionUrl(), { ...options, libraryId }, silentLogger)
+  const createConsumer = (options: QueueOptions = OPTIONS, libraryId = 'library') =>
+    new BullMqConsumer(container.getConnectionUrl(), { ...options, ...LOCKS, libraryId }, silentLogger)
 
   describeQueue('BullMQ', options => {
     const producer = createProducer(options)
@@ -110,23 +111,53 @@ describe('BullMQ', () => {
 
       expect(await redis.keys('*thumb-*')).toEqual([])
     })
+
+    it('ends even if a job ignores the interruption', async () => {
+      const processJob = vi.fn<ProcessJob>().mockImplementation(() => new Promise(() => undefined))
+
+      first.start(processJob)
+      await producer.enqueue([job])
+      await vi.waitFor(() => {
+        expect(processJob).toHaveBeenCalledOnce()
+      })
+
+      const startedAt = performance.now()
+
+      await first.stop(0)
+      expect(performance.now() - startedAt).toBeLessThan(5_000)
+    })
+  })
+
+  it('keeps the jobs of two libraries on one Redis apart', async () => {
+    const producer = createProducer(OPTIONS, 'first')
+    const [first, second] = [createConsumer(OPTIONS, 'first'), createConsumer(OPTIONS, 'second')]
+    const processFirst = vi.fn<ProcessJob>().mockResolvedValue()
+    const processSecond = vi.fn<ProcessJob>().mockResolvedValue()
+
+    second.start(processSecond)
+    await producer.enqueue([job])
+    await sleep(300)
+    first.start(processFirst)
+
+    await vi.waitFor(() => {
+      expect(processFirst).toHaveBeenCalledOnce()
+    })
+    expect(processSecond).not.toHaveBeenCalled()
+    await Promise.all([first.stop(0), second.stop(0), producer.close()])
   })
 
   it('reports an unreachable Redis instead of waiting for it', async () => {
-    const producer = new BullMqProducer(UNREACHABLE_URL, OPTIONS, silentLogger)
-    const consumer = new BullMqConsumer(UNREACHABLE_URL, { ...OPTIONS, ...LOCKS }, silentLogger)
+    const asserting = assertRedisAvailable(UNREACHABLE_URL, silentLogger)
 
-    await Promise.all([
-      expect(producer.ping()).rejects.toThrow(UnavailableException),
-      expect(consumer.ping()).rejects.toThrow('127.0.0.1:1'),
-    ])
-    await Promise.all([producer.close(), consumer.stop(0)])
+    await expect(asserting).rejects.toThrow(UnavailableException)
+    await expect(asserting).rejects.toThrow('127.0.0.1:1')
   })
 
   it('confirms that Redis responds', async () => {
     const consumer = createConsumer()
 
     await expect(consumer.ping()).resolves.toBeUndefined()
+    await expect(assertRedisAvailable(container.getConnectionUrl(), silentLogger)).resolves.toBeUndefined()
     await consumer.stop(0)
   })
 })

@@ -74,7 +74,7 @@ describe('ThumbnailProcessor', () => {
         attempts: attemptRepository,
         lock: new ExclusiveLock(),
         stuck,
-        outages: new OutageGuard({ maxWaitMs, initialDelayMs: 5, maxDelayMs: 5 }, silentLogger),
+        outages: new OutageGuard({ maxWaitMs, initialDelayMs: 5, maxDelayMs: 5, interruptGraceMs: 20 }, silentLogger),
         observer,
         logger: silentLogger,
       },
@@ -215,6 +215,32 @@ describe('ThumbnailProcessor', () => {
 
     await expect(createProcessor().process(job, createContext({ isLastAttempt: true }))).rejects.toThrow()
     expect(await findVideo()).toMatchObject({ status: VideoStatus.FAILED, lastError: 'permission denied' })
+  })
+
+  it('reports a last attempt that could not be recorded as a final failure', async () => {
+    const job = await addVideo()
+
+    vi.spyOn(attemptRepository, 'start').mockRejectedValueOnce(new Error('unexpected database error'))
+
+    await expect(createProcessor().process(job, createContext({ isLastAttempt: true }))).rejects.toThrow()
+    expect(observer.jobFinished).toHaveBeenCalledWith(
+      AttemptResult.FAILED,
+      expect.objectContaining({ isFinal: true }) as object,
+    )
+  })
+
+  it('records an interruption even if storage never answers', async () => {
+    const job = await addVideo()
+    const controller = new AbortController()
+    const store = vi.spyOn(storage, 'store').mockReturnValue(new Promise(() => undefined))
+    const processing = createProcessor().process(job, createContext({ signal: controller.signal }))
+
+    await expect.poll(() => store.mock.calls.length).toBe(1)
+    controller.abort()
+
+    await expect(processing).rejects.toThrow(InterruptedException)
+    expect(await listResults()).toEqual([AttemptResult.INTERRUPTED])
+    expect(await findVideo()).toMatchObject({ status: VideoStatus.PENDING, unfinishedAttempts: 0 })
   })
 
   it('gives a video that crashed the worker twice its last try alone', async () => {

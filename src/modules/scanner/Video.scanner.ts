@@ -6,6 +6,8 @@ import type { FileInfo } from '#src/modules/file-system/types/FileInfo.type'
 import SourceUnreadableException from '#src/modules/file-system/exceptions/SourceUnreadable.exception'
 import type { ScannedVideo } from '#src/modules/scanner/types/ScannedVideo.type'
 
+const MACOS_COMPANION_PREFIX = '._'
+
 export type VideoScannerOptions = {
   extensions: string[]
   excludedPaths: string[]
@@ -57,7 +59,9 @@ export default class VideoScanner {
   }
 
   private isVideo({ kind, name }: DirectoryEntry) {
-    return kind === 'file' && this.extensions.has(extname(name).toLowerCase())
+    return (
+      kind === 'file' && !name.startsWith(MACOS_COMPANION_PREFIX) && this.extensions.has(extname(name).toLowerCase())
+    )
   }
 
   private async readInfo(path: string, sourceDir: string, onUnreadable: UnreadableHandler) {

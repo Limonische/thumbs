@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
 import PermanentException from '#src/common/exceptions/Permanent.exception'
+import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
 import GenerationFailedException from '#src/modules/thumbnail/exceptions/GenerationFailed.exception'
 import GenerationTimeoutException from '#src/modules/thumbnail/exceptions/GenerationTimeout.exception'
@@ -27,6 +28,7 @@ describe('ThumbnailGenerator', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.unstubAllEnvs()
   })
 
   const generate = (behaviour: ProcessBehaviour, signal = new AbortController().signal) => {
@@ -103,14 +105,36 @@ describe('ThumbnailGenerator', () => {
     await expect(generating).rejects.toThrow(message.replace('Output file ', ''))
   })
 
-  it('fails when the process cannot be started', async () => {
+  it('treats a process that cannot be started as an outage', async () => {
+    const cause = new Error('spawn EAGAIN')
     const generating = generate(process => {
-      process.crash(new Error('spawn EAGAIN'))
+      process.crash(cause)
     })
 
-    await expect(generating).rejects.toThrow('spawn EAGAIN')
+    await expect(generating).rejects.toThrow(UnavailableException)
+    await expect(generating).rejects.toMatchObject({ cause })
     expect(await listTemporaryFolders()).toEqual([])
   })
+
+  it('treats an unusable temporary folder as an outage', async () => {
+    vi.stubEnv('TMPDIR', '/missing')
+
+    const generating = generate(succeed)
+
+    await expect(generating).rejects.toThrow(UnavailableException)
+    await expect(generating).rejects.toThrow('/missing')
+    expect(starter.processes).toEqual([])
+  })
+
+  it.each(['No space left on device', 'Disk quota exceeded', 'Read-only file system'])(
+    'treats "%s" as an outage of the temporary folder',
+    async message => {
+      const generating = generate(failWith(`Error writing trailer: ${message}\nConversion failed!`))
+
+      await expect(generating).rejects.toThrow(UnavailableException)
+      expect(await listTemporaryFolders()).toEqual([])
+    },
+  )
 
   it('kills the process when it takes too long', async () => {
     const generating = generate(vi.fn())

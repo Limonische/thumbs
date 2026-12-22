@@ -65,7 +65,7 @@ export default class ThumbnailProcessor {
     observer.jobStarted()
 
     const { result, isFinal, error } = await this.processOnce(job, context).catch((error: unknown) =>
-      this.createUnrecordedFailure(toError(error)),
+      this.createUnrecordedFailure(toError(error), context),
     )
 
     const durationMs = Math.round(performance.now() - startedAt)
@@ -203,10 +203,10 @@ export default class ThumbnailProcessor {
     return join(this.options.sourceDir, path)
   }
 
-  private createUnrecordedFailure(error: Error): JobResult {
-    const result = this.isInterruption(error) ? AttemptResult.INTERRUPTED : AttemptResult.FAILED
+  private createUnrecordedFailure(error: Error, { isLastAttempt }: AttemptContext): JobResult {
+    if (this.isInterruption(error)) return { result: AttemptResult.INTERRUPTED, isFinal: false, error }
 
-    return { result, isFinal: false, error }
+    return { result: AttemptResult.FAILED, isFinal: isLastAttempt, error }
   }
 
   private isInterruption(error: unknown) {

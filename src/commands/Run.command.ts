@@ -13,6 +13,7 @@ import type { AppConfig } from '#src/common/config/App.config'
 import { requireSourceDir } from '#src/common/config/App.config'
 import {
   FILE_SYSTEM_DEADLINE_MS,
+  INTERRUPT_GRACE_MS,
   OUTAGE_INITIAL_DELAY_MS,
   OUTAGE_MAX_DELAY_MS,
   RETRY_BACKOFF_MS,
@@ -30,7 +31,9 @@ import { runCommand } from '#src/commands/utils/runCommand'
 import type { Catalog } from '#src/modules/catalog/openCatalog'
 import { openCatalog } from '#src/modules/catalog/openCatalog'
 import DeadlineFileSystem from '#src/modules/file-system/Deadline.file-system'
+import type FileSystemInterface from '#src/modules/file-system/interfaces/FileSystem.interface'
 import NodeFileSystem from '#src/modules/file-system/Node.file-system'
+import SourceFolder from '#src/modules/file-system/Source.folder'
 import { MAX_ATTEMPTS } from '#src/modules/queue/constants/Queue.constant'
 import MemoryQueue from '#src/modules/queue/Memory.queue'
 import type { ProcessJob } from '#src/modules/queue/types/ProcessJob.type'
@@ -50,6 +53,8 @@ type RunOptions = {
   sourceDir: string
   flags: RunFlags
   catalog: Catalog
+  fileSystem: FileSystemInterface
+  stuck: StuckOperationsTracker
 }
 
 const printSummary = async (
@@ -68,13 +73,11 @@ const printSummary = async (
 }
 
 const processLibrary = async (
-  { config, sourceDir, flags, catalog }: RunOptions,
-  { signal, watchStuckOperations }: CommandContext,
+  { config, sourceDir, flags, catalog, fileSystem, stuck }: RunOptions,
+  signal: AbortSignal,
 ) => {
   const logger = createLogger(config.logLevel)
-  const stuck = new StuckOperationsTracker(config.concurrency)
-  const fileSystem = new DeadlineFileSystem(new NodeFileSystem(), stuck, FILE_SYSTEM_DEADLINE_MS)
-  const storage = await createStorage(config)
+  const storage = await createStorage(config, stuck)
   const queue = new MemoryQueue({
     concurrency: config.concurrency,
     maxAttempts: MAX_ATTEMPTS,
@@ -86,10 +89,10 @@ const processLibrary = async (
       maxWaitMs: flags.watch ? Infinity : config.maxOutageMs,
       initialDelayMs: OUTAGE_INITIAL_DELAY_MS,
       maxDelayMs: OUTAGE_MAX_DELAY_MS,
+      interruptGraceMs: INTERRUPT_GRACE_MS,
     },
     logger,
   )
-  watchStuckOperations(stuck)
 
   const processor = createThumbnailProcessor({
     config,
@@ -151,23 +154,30 @@ const processLibrary = async (
   }
 }
 
-const createTask = (source: string | undefined, flags: RunFlags) => async (context: CommandContext) => {
-  const config = readConfig(flags, source)
-  const sourceDir = requireSourceDir(config)
+const createTask =
+  (source: string | undefined, flags: RunFlags) =>
+  async ({ signal, watchStuckOperations }: CommandContext) => {
+    const config = readConfig(flags, source)
+    const sourceDir = requireSourceDir(config)
+    const stuck = new StuckOperationsTracker(config.concurrency)
+    const fileSystem = new DeadlineFileSystem(new NodeFileSystem(), stuck, FILE_SYSTEM_DEADLINE_MS)
 
-  await assertFfmpegAvailable(config.ffmpegPath)
+    watchStuckOperations(stuck)
 
-  const catalog = await openCatalog(config)
+    await assertFfmpegAvailable(config.ffmpegPath)
+    await new SourceFolder(fileSystem, sourceDir).assertReadable()
 
-  try {
-    await catalog.connection.migrate()
-    await catalog.sources.bind(sourceDir, { relocate: flags.relocate })
+    const catalog = await openCatalog(config)
 
-    return await processLibrary({ config, sourceDir, flags, catalog }, context)
-  } finally {
-    await catalog.connection.close()
+    try {
+      await catalog.connection.migrate()
+      await catalog.sources.bind(sourceDir, { relocate: flags.relocate })
+
+      return await processLibrary({ config, sourceDir, flags, catalog, fileSystem, stuck }, signal)
+    } finally {
+      await catalog.connection.close()
+    }
   }
-}
 
 export const registerRunCommand = (program: Command) => {
   const command = program.command('run').description('scan a folder and generate thumbnails in this process')

@@ -78,27 +78,30 @@ Useful options for `run` and `scan`: `--watch` keeps scanning, `--verify` restor
 | 0         | Success                                                               |
 | 1         | Finished, but some videos failed or some folders were unreadable      |
 | 2         | Could not run: wrong settings, unreadable source, unreachable service |
-| 130       | Interrupted                                                           |
+| 130       | Interrupted. `worker` and `--watch` exit with 0 instead               |
+| 137       | Ended itself, because a file system call was frozen                   |
 
 ## Settings
 
 Settings come from flags, environment variables or a `.env` file, in that order. [`.env.example`](.env.example) lists all of them. The main ones:
 
-| Setting                     | Default              | Purpose                                                        |
-| --------------------------- | -------------------- | -------------------------------------------------------------- |
-| `SOURCE_DIR`                |                      | Folder with videos, at the same path on every worker           |
-| `STORAGE_DRIVER`            | `local`              | `local` or `s3`                                                |
-| `OUTPUT_DIR`                | `./thumbnails`       | Target of local storage                                        |
-| `S3_BUCKET`, `S3_ENDPOINT`… |                      | Target of S3 storage. Credentials come from the usual AWS ones |
-| `DATABASE_URL`              | embedded database    | Postgres, required by `scan` and `worker`                      |
-| `REDIS_URL`                 |                      | Required by `scan` and `worker`                                |
-| `CONCURRENCY`               | half the CPU cores   | Videos processed at once, up to 32                             |
-| `TIMEOUT_SECONDS`           | 120                  | Time limit per video                                           |
-| `VIDEO_EXTENSIONS`          | 13 common extensions | For example `mp4,mov`                                          |
-| `SHUTDOWN_SECONDS`          | 30                   | Time active videos get to finish after `SIGTERM`               |
-| `METRICS_PORT`              | 9464                 | Worker only: `/metrics`, `/health/live`, `/health/ready`       |
+| Setting                     | Default              | Purpose                                                                       |
+| --------------------------- | -------------------- | ----------------------------------------------------------------------------- |
+| `SOURCE_DIR`                |                      | Folder with videos, at the same path on every worker                          |
+| `STORAGE_DRIVER`            | `local`              | `local` or `s3`                                                               |
+| `OUTPUT_DIR`                | `./thumbnails`       | Target of local storage                                                       |
+| `S3_BUCKET`, `S3_ENDPOINT`… |                      | Target of S3 storage. Credentials and region come from the usual AWS settings |
+| `DATABASE_URL`              | embedded database    | Postgres, required by `scan` and `worker`                                     |
+| `REDIS_URL`                 |                      | Required by `scan` and `worker`                                               |
+| `CONCURRENCY`               | half the CPU cores   | Videos processed at once, up to 32                                            |
+| `TIMEOUT_SECONDS`           | 120                  | Time limit per video                                                          |
+| `VIDEO_EXTENSIONS`          | 13 common extensions | For example `mp4,mov`                                                         |
+| `SHUTDOWN_SECONDS`          | 30                   | Time active videos get to finish after `SIGTERM`                              |
+| `METRICS_PORT`              | 9464                 | Worker only: `/metrics`, `/health/live`, `/health/ready`                      |
 
-S3 credentials need permission to put, get and delete objects and to list the bucket. Without the last one, S3 answers 403 for a missing object, which looks like an outage.
+- Each source folder needs its own database and output location. Redis can be shared, because every library gets its own queue.
+- A second worker on the same machine needs another `METRICS_PORT`, or `0` for any free one. The port opens after the first scan.
+- S3 credentials need permission to put, get and delete objects and to list the bucket. Without the last one, S3 answers 403 for a missing object, which looks like an outage.
 
 ## How it works
 
@@ -121,6 +124,7 @@ What happens when things go wrong:
 | Any other error                              | Up to 3 attempts with growing pauses                                        |
 | ffmpeg hangs                                 | Killed after the timeout, then retried                                      |
 | Storage, database or source folder is down   | Workers wait. No video fails, and no attempt is used up                     |
+| Disk full, or no usable temporary folder     | The same, because the problem is the machine and not the video              |
 | A worker crashes                             | Another worker takes over its videos                                        |
 | One video crashes its worker again and again | Given up after 3 crashes. Its last try runs alone, so others are not blamed |
 | A worker is stopped                          | Finishes active videos, and hands back what it cannot finish in time        |
@@ -152,7 +156,7 @@ test/
 | ---------------------- | ------------------------------------------------------------------------------------------------------- |
 | Thumbnail size, format | The ffmpeg parameters in `Ffmpeg.process.ts`. For a format, also `createThumbnailKey.ts`                |
 | Video extensions       | `VIDEO_EXTENSIONS`, or its default in `VideoExtensions.constant.ts`                                     |
-| Permanent errors       | `PermanentErrors.constant.ts`                                                                           |
+| Permanent errors       | `FfmpegErrors.constant.ts`                                                                              |
 | Another storage        | Implement `ThumbnailStorageInterface`, add it to `createStorage.ts` and its settings to `App.config.ts` |
 | Another queue          | Implement `JobProducerInterface` and `JobConsumerInterface`, and use them in `scan` and `worker`        |
 | Another file system    | Implement `FileSystemInterface`. ffmpeg still needs a path that it can open                             |
@@ -186,8 +190,9 @@ The Docker tests start their own containers on random ports and remove them afte
 - A file replaced by one with the same size and modified time is not noticed.
 - A renamed video is processed again, and its old thumbnail stays until `prune`.
 - A deleted video that was never processed stays `pending` in `status` until `prune`.
-- A process frozen by the operating system cannot be killed. The worker stops taking jobs once too many are frozen.
-- The embedded database allows one command at a time. Set `DATABASE_URL` to run several.
+- A process frozen by the operating system cannot be killed. The worker starts no more work once too many are frozen.
+- The embedded database allows one command at a time. Set `DATABASE_URL` to run several. If a container is killed while using it, the next one cannot tell whether the first still runs, and asks you to delete the lock.
+- Service managers that signal every process at once, as systemd does by default, also stop ffmpeg. Set `KillMode=mixed`.
 - The history of attempts is kept until its video is pruned.
 - If a smaller drive inside the source folder stays disconnected for more than 7 days without an error, `prune` lists its videos. The preview is the last safeguard. For such setups, put a marker file on the drive and check it first:
 

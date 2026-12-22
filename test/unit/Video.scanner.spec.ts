@@ -31,6 +31,14 @@ describe('VideoScanner', () => {
     expect(await collect(createScanner())).toContainEqual({ path: 'a.mp4', size: 5, modifiedAt: 7, isSettling: false })
   })
 
+  it('skips the companion files that macOS leaves on external drives', async () => {
+    fileSystem.addFile('/videos/a.mp4')
+    fileSystem.addFile('/videos/._a.mp4')
+    fileSystem.addFile('/videos/.hidden.mp4')
+
+    expect(await collectPaths(createScanner())).toEqual(['.hidden.mp4', 'a.mp4'])
+  })
+
   it('does not follow symlinks', async () => {
     fileSystem.addFile('/videos/a.mp4')
     fileSystem.addSymlink('/videos/loop')

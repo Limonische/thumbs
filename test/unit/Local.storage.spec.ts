@@ -11,7 +11,11 @@ import { describeStorage } from '#test/contract/describeStorage'
 describeStorage('local disk', async () => {
   const outputDir = await mkdtemp(join(tmpdir(), 'thumbs-output-'))
 
-  return { storage: new LocalStorage(outputDir), read: key => readFile(join(outputDir, key), 'utf8') }
+  return {
+    storage: new LocalStorage(outputDir),
+    read: key => readFile(join(outputDir, key), 'utf8'),
+    clean: () => rm(outputDir, { recursive: true }),
+  }
 })
 
 describe('LocalStorage', () => {

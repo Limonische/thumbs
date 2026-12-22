@@ -59,6 +59,13 @@ describe('loadConfig', () => {
     ).toMatchObject({ endpoint: 'http://localhost:8333', forcePathStyle: true })
   })
 
+  it('uses the usual AWS region unless S3_REGION is set', () => {
+    const environment = { STORAGE_DRIVER: 's3', S3_BUCKET: 'thumbnails', AWS_REGION: 'eu-west-1' }
+
+    expect(loadConfig({}, environment).storage).toMatchObject({ region: 'eu-west-1' })
+    expect(loadConfig({}, { ...environment, S3_REGION: 'eu-north-1' }).storage).toMatchObject({ region: 'eu-north-1' })
+  })
+
   it('requires a bucket for S3', () => {
     expect(() => loadConfig({}, { STORAGE_DRIVER: 's3' })).toThrow('S3_BUCKET')
   })

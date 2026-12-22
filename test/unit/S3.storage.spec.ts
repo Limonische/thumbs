@@ -67,6 +67,10 @@ describe('S3Storage', () => {
     [429, 'TooManyRequests'],
     [403, 'AccessDenied'],
     [404, 'NoSuchBucket'],
+    [301, 'PermanentRedirect'],
+    [400, 'AuthorizationHeaderMalformed'],
+    [400, 'ExpiredToken'],
+    [400, 'InvalidToken'],
   ])('reports status %i (%s) as an outage', async (status, code) => {
     respondWith(status, code)
 

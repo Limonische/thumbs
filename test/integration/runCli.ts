@@ -9,13 +9,15 @@ export const FAKE_FFMPEG_PATH = fileURLToPath(new URL('./fake-ffmpeg.sh', import
 export type CliOptions = {
   cwd: string
   env?: Record<string, string>
+  detached?: boolean
 }
 
-export const startCli = (parameters: string[], { cwd, env }: CliOptions) => {
+export const startCli = (parameters: string[], { cwd, env, detached }: CliOptions) => {
   const process = spawn(globalThis.process.execPath, [CLI_PATH, ...parameters], {
     cwd,
     env: { PATH: globalThis.process.env.PATH, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
+    detached,
   })
   const output = { stdout: '', stderr: '' }
 
@@ -28,7 +30,11 @@ export const startCli = (parameters: string[], { cwd, env }: CliOptions) => {
     ...output,
   }))
 
-  return { process, output, completion }
+  const pressCtrlC = () => {
+    if (process.pid) globalThis.process.kill(-process.pid, 'SIGINT')
+  }
+
+  return { process, output, completion, pressCtrlC }
 }
 
 export const runCli = async (parameters: string[], options: CliOptions) =>

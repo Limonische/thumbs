@@ -10,6 +10,7 @@ export default class MemoryFileSystem implements FileSystemInterface {
   private readonly files = new Map<string, FileInfo>()
   private readonly symlinks = new Set<string>()
   private readonly errors = new Map<string, Error>()
+  private readonly frozenPaths = new Set<string>()
   private isDisconnected = false
 
   public addFile(path: string, info: Partial<FileInfo> = {}) {
@@ -28,6 +29,10 @@ export default class MemoryFileSystem implements FileSystemInterface {
     this.errors.set(path, error)
   }
 
+  public freeze(path: string) {
+    this.frozenPaths.add(path)
+  }
+
   public disconnect() {
     this.isDisconnected = true
   }
@@ -39,7 +44,7 @@ export default class MemoryFileSystem implements FileSystemInterface {
   public async *listDirectory(path: string): AsyncGenerator<DirectoryEntry> {
     this.listedPaths.push(path)
 
-    await Promise.resolve()
+    await this.respond(path)
     this.throwIfFailing(path)
 
     if (this.isDisconnected) return
@@ -48,12 +53,16 @@ export default class MemoryFileSystem implements FileSystemInterface {
   }
 
   public async getFileInfo(path: string) {
-    await Promise.resolve()
+    await this.respond(path)
     this.throwIfFailing(path)
 
     if (this.isDisconnected) return null
 
     return this.files.get(path) ?? null
+  }
+
+  private async respond(path: string) {
+    await (this.frozenPaths.has(path) ? new Promise(() => undefined) : Promise.resolve())
   }
 
   private getEntries(folder: string) {

@@ -5,9 +5,11 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 
 import { sql } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it as baseIt } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it as baseIt, vi } from 'vitest'
 
+import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
 import { createDatabase } from '#src/modules/database/createDatabase'
+import { attempts } from '#src/modules/database/Database.schema'
 import { createCorruptVideo, createVideo, getImageSize } from '#test/integration/createSamples'
 import { FAKE_FFMPEG_PATH, runCli, startCli } from '#test/integration/runCli'
 
@@ -38,8 +40,21 @@ const createWorkspace = async () => {
 
       for (let index = 0; index < count; index++) await writeFile(join(videos, `${index}.mp4`), 'video')
     },
+    listAttempts: async () => {
+      const connection = await createDatabase({ dataDir: join(folder, '.thumbs', 'database') })
+      const records = await connection.database.select().from(attempts)
+
+      await connection.close()
+
+      return records.map(({ result }) => result)
+    },
     waitForThumbnail: async () => {
-      await expect.poll(() => readdir(thumbnails).catch(() => []), { timeout: 15_000 }).not.toEqual([])
+      await vi.waitFor(
+        async () => {
+          expect(await readdir(thumbnails)).not.toEqual([])
+        },
+        { timeout: 15_000 },
+      )
     },
   }
 }
@@ -143,6 +158,25 @@ describe.concurrent('thumbs run', () => {
     expect(stderr.trim().split('\n')).toHaveLength(1)
   })
 
+  it('does not remember a source folder that could not be read', async ({ workspace: { folder, run } }) => {
+    expect(await run([join(folder, 'vidoes')])).toMatchObject({ exitCode: 2 })
+    expect(await run()).toMatchObject({ exitCode: 0, stdout: expect.stringContaining('3 generated') as string })
+  })
+
+  it('waits for the temporary folder instead of failing every video', async ({
+    workspace: { folder, videos, run },
+  }) => {
+    const { exitCode, stderr } = await run([videos], {
+      TMPDIR: join(folder, 'missing'),
+      MAX_OUTAGE_SECONDS: '1',
+      LOG_LEVEL: 'silent',
+    })
+
+    expect(exitCode).toBe(2)
+    expect(stderr).toContain('temporary folder')
+    expect((await run()).stdout).toContain('3 generated, 0 failed, 0 unchanged')
+  })
+
   it('refuses another source folder unless it was moved', async ({ workspace: { folder, videos, run } }) => {
     const moved = join(folder, 'moved')
 
@@ -153,19 +187,21 @@ describe.concurrent('thumbs run', () => {
     expect((await run([moved, '--relocate'])).stdout).toContain('0 generated, 0 failed, 3 unchanged')
   })
 
-  it('finishes active videos on SIGINT and the rest on the next run', async ({
-    workspace: { folder, videos, thumbnails, run, createSlowVideos, waitForThumbnail },
+  it('finishes active videos after Ctrl+C in a terminal and the rest on the next run', async ({
+    workspace: { folder, videos, thumbnails, run, createSlowVideos, waitForThumbnail, listAttempts },
+    expect,
   }) => {
     const env = { FFMPEG_PATH: FAKE_FFMPEG_PATH, FAKE_FFMPEG_SECONDS: '0.5', CONCURRENCY: '1' }
 
     await createSlowVideos(4)
 
-    const { process, completion } = startCli(['run', videos], { cwd: folder, env })
+    const { completion, pressCtrlC } = startCli(['run', videos], { cwd: folder, env, detached: true })
 
     await waitForThumbnail()
-    process.kill('SIGINT')
+    pressCtrlC()
 
     expect((await completion).exitCode).toBe(130)
+    expect(new Set(await listAttempts())).toEqual(new Set([AttemptResult.SUCCEEDED]))
 
     const { stdout, exitCode } = await run([videos], { ...env, FAKE_FFMPEG_SECONDS: '0' })
 
@@ -176,6 +212,7 @@ describe.concurrent('thumbs run', () => {
 
   it('can be started again straight after being killed', async ({
     workspace: { folder, videos, thumbnails, run, createSlowVideos, waitForThumbnail },
+    expect,
   }) => {
     const env = { FFMPEG_PATH: FAKE_FFMPEG_PATH, FAKE_FFMPEG_SECONDS: '0.5', CONCURRENCY: '1' }
 
@@ -193,6 +230,7 @@ describe.concurrent('thumbs run', () => {
 
   it('refuses to share its embedded database with a second run', async ({
     workspace: { folder, videos, run, createSlowVideos, waitForThumbnail },
+    expect,
   }) => {
     const env = { FFMPEG_PATH: FAKE_FFMPEG_PATH, FAKE_FFMPEG_SECONDS: '1', CONCURRENCY: '1' }
 
@@ -213,6 +251,7 @@ describe.concurrent('thumbs run', () => {
 
   it('picks up videos added while watching, and stops cleanly', async ({
     workspace: { folder, videos, thumbnails },
+    expect,
   }) => {
     const { process, completion } = startCli(['run', videos, '--watch', '--interval', '0.2', '--settle', '0'], {
       cwd: folder,
@@ -330,7 +369,7 @@ describe.concurrent('thumbs run', () => {
         const stuck = new StuckOperationsTracker(1)
 
         context.watchStuckOperations(stuck)
-        stuck.track(open(${JSON.stringify(pipe)}, 'r'))
+        void stuck.runWithin(30_000, 'pipe', () => open(${JSON.stringify(pipe)}, 'r')).catch(() => undefined)
 
         return 2
       })

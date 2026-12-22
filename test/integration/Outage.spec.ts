@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 import { ListObjectsV2Command } from '@aws-sdk/client-s3'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
 import { createDatabase } from '#src/modules/database/createDatabase'
@@ -23,34 +23,53 @@ describe('storage outage', () => {
 
   beforeAll(async () => {
     s3 = await startS3(BUCKET)
+  })
+
+  beforeEach(async () => {
     folder = await mkdtemp(join(tmpdir(), 'thumbs-outage-'))
     await mkdir(join(folder, 'videos'))
 
     for (let index = 0; index < VIDEO_COUNT; index++) await writeFile(join(folder, 'videos', `${index}.mp4`), 'video')
   })
 
+  afterEach(async () => {
+    await rm(folder, { recursive: true })
+  })
+
   afterAll(async () => {
     await s3.stop()
-    await rm(folder, { recursive: true })
   })
 
   const countThumbnails = async () => (await s3.client.send(new ListObjectsV2Command({ Bucket: BUCKET }))).KeyCount ?? 0
 
-  it('waits for S3 to return without failing any video or using up attempts', async () => {
-    const proxy = await createProxy(s3.host, s3.port)
-    const { completion } = startCli(['run', 'videos'], {
+  const start = (endpoint: string, env: Record<string, string> = {}) =>
+    startCli(['run', 'videos'], {
       cwd: folder,
       env: {
         ...S3_CREDENTIALS,
         STORAGE_DRIVER: 's3',
         S3_BUCKET: BUCKET,
-        S3_ENDPOINT: proxy.url,
+        S3_ENDPOINT: endpoint,
         S3_FORCE_PATH_STYLE: 'true',
         FFMPEG_PATH: FAKE_FFMPEG_PATH,
         FAKE_FFMPEG_SECONDS: '0.2',
         CONCURRENCY: '2',
+        ...env,
       },
     })
+
+  const listAttempts = async () => {
+    const connection = await createDatabase({ dataDir: join(folder, '.thumbs', 'database') })
+    const records = await connection.database.select().from(attempts)
+
+    await connection.close()
+
+    return records.map(({ result }) => result)
+  }
+
+  it('waits for S3 to return without failing any video or using up attempts', async () => {
+    const proxy = await createProxy(s3.host, s3.port)
+    const { completion } = start(proxy.url)
 
     await expect.poll(countThumbnails, { timeout: 15_000, interval: 20 }).toBeGreaterThan(0)
     proxy.interrupt()
@@ -65,12 +84,38 @@ describe('storage outage', () => {
     expect(stderr).toContain('Waiting for an outage to end')
     expect(await countThumbnails()).toBe(VIDEO_COUNT)
 
-    const connection = await createDatabase({ dataDir: join(folder, '.thumbs', 'database') })
-    const results = (await connection.database.select().from(attempts)).map(({ result }) => result)
-
-    await connection.close()
     proxy.close()
 
-    expect(results).toEqual(Array.from({ length: VIDEO_COUNT }, () => AttemptResult.SUCCEEDED))
+    expect(await listAttempts()).toEqual(Array.from({ length: VIDEO_COUNT }, () => AttemptResult.SUCCEEDED))
+  })
+
+  it('stops in time and records the interruption while S3 does not answer', async () => {
+    const proxy = await createProxy(s3.host, s3.port)
+    const ffmpegLog = join(folder, 'ffmpeg.log')
+
+    proxy.freeze()
+
+    const { process, completion } = start(proxy.url, { SHUTDOWN_SECONDS: '0.5', FAKE_FFMPEG_LOG: ffmpegLog })
+
+    await expect
+      .poll(
+        () =>
+          access(ffmpegLog).then(
+            () => true,
+            () => false,
+          ),
+        { timeout: 15_000 },
+      )
+      .toBe(true)
+    await sleep(1_000)
+
+    const stoppedAt = performance.now()
+
+    process.kill('SIGTERM')
+
+    expect((await completion).exitCode).toBe(130)
+    expect(performance.now() - stoppedAt).toBeLessThan(8_000)
+    expect(await listAttempts()).toEqual([AttemptResult.INTERRUPTED, AttemptResult.INTERRUPTED])
+    proxy.close()
   })
 })

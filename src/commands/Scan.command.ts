@@ -13,8 +13,10 @@ import { runCommand } from '#src/commands/utils/runCommand'
 import { openCatalog } from '#src/modules/catalog/openCatalog'
 import DeadlineFileSystem from '#src/modules/file-system/Deadline.file-system'
 import NodeFileSystem from '#src/modules/file-system/Node.file-system'
+import SourceFolder from '#src/modules/file-system/Source.folder'
 import BullMqProducer from '#src/modules/queue/BullMq.producer'
 import { MAX_ATTEMPTS } from '#src/modules/queue/constants/Queue.constant'
+import { assertRedisAvailable } from '#src/modules/queue/Redis.connection'
 import type { ScanFlags } from '#src/modules/scanner/createScan'
 import { createScan } from '#src/modules/scanner/createScan'
 import WatchService from '#src/modules/scanner/Watch.service'
@@ -28,22 +30,32 @@ const scanLibrary =
     const redisUrl = requireRedisUrl(config)
     const logger = createLogger(config.logLevel)
     const stuck = new StuckOperationsTracker(config.concurrency)
-    const catalog = await openCatalog(config)
-    const producer = new BullMqProducer(redisUrl, { maxAttempts: MAX_ATTEMPTS, backoffMs: RETRY_BACKOFF_MS }, logger)
+    const fileSystem = new DeadlineFileSystem(new NodeFileSystem(), stuck, FILE_SYSTEM_DEADLINE_MS)
 
     watchStuckOperations(stuck)
 
+    await new SourceFolder(fileSystem, sourceDir).assertReadable()
+    await assertRedisAvailable(redisUrl, logger)
+
+    const catalog = await openCatalog(config)
+    let producer: BullMqProducer | null = null
+
     try {
-      await producer.ping()
-      await catalog.sources.bind(sourceDir, { relocate: flags.relocate })
+      const { libraryId } = await catalog.sources.bind(sourceDir, { relocate: flags.relocate })
+
+      producer = new BullMqProducer(
+        redisUrl,
+        { libraryId, maxAttempts: MAX_ATTEMPTS, backoffMs: RETRY_BACKOFF_MS },
+        logger,
+      )
 
       const scan = createScan({
         config,
         sourceDir,
         flags,
         catalog,
-        fileSystem: new DeadlineFileSystem(new NodeFileSystem(), stuck, FILE_SYSTEM_DEADLINE_MS),
-        storage: await createStorage(config),
+        fileSystem,
+        storage: await createStorage(config, stuck),
         producer,
         logger,
         signal,
@@ -61,7 +73,7 @@ const scanLibrary =
 
       return unreadablePaths.length ? ExitCode.PARTIAL : ExitCode.SUCCESS
     } finally {
-      await producer.close()
+      await producer?.close()
       await catalog.connection.close()
     }
   }

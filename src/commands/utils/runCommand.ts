@@ -57,14 +57,14 @@ export const runCommand = async (task: CommandTask) => {
     watchStuckOperations: stuck => trackers.push(stuck),
   })
 
-  if (trackers.some(({ count }) => count)) {
-    process.stderr.write('Some operations are still frozen, so the process is ending itself\n')
-
-    // process.exit() waits for frozen file system calls and would never return.
-    process.kill(process.pid, 'SIGKILL')
-  }
-
   setTimeout(() => {
+    if (trackers.some(({ hasUnfinishedOperations }) => hasUnfinishedOperations)) {
+      process.stderr.write('Some operations are still frozen, so the process is ending itself\n')
+
+      // process.exit() waits for frozen file system calls and would never return.
+      process.kill(process.pid, 'SIGKILL')
+    }
+
     process.exit()
   }, FORCED_EXIT_DELAY_MS).unref()
 }

@@ -1,3 +1,4 @@
+import { INTERRUPTED_JOBS_DEADLINE_MS } from '#src/common/constants/Durations.constant'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
 import PermanentException from '#src/common/exceptions/Permanent.exception'
 import { createJobId } from '#src/modules/queue/utils/createJobId'
@@ -64,7 +65,7 @@ export default class MemoryQueue implements JobProducerInterface, JobConsumerInt
 
     if (!(await settlesWithin(activeJobs, deadlineMs))) {
       this.shutdown.abort()
-      await activeJobs
+      await settlesWithin(activeJobs, INTERRUPTED_JOBS_DEADLINE_MS)
     }
 
     this.notifyIdleListeners()

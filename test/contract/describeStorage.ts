@@ -9,6 +9,7 @@ import type ThumbnailStorageInterface from '#src/modules/storage/interfaces/Thum
 export type StorageUnderTest = {
   storage: ThumbnailStorageInterface
   read: (key: string) => Promise<string>
+  clean?: () => Promise<void>
 }
 
 export const describeStorage = (name: string, createStorage: () => Promise<StorageUnderTest>) => {
@@ -16,13 +17,15 @@ export const describeStorage = (name: string, createStorage: () => Promise<Stora
     let folder: string
     let storage: ThumbnailStorageInterface
     let read: StorageUnderTest['read']
+    let clean: StorageUnderTest['clean']
 
     beforeAll(async () => {
       folder = await mkdtemp(join(tmpdir(), 'thumbs-storage-'))
-      ;({ storage, read } = await createStorage())
+      ;({ storage, read, clean } = await createStorage())
     })
 
     afterAll(async () => {
+      await clean?.()
       await rm(folder, { recursive: true })
     })
 

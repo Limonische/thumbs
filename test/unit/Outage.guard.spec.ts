@@ -18,7 +18,7 @@ describe('OutageGuard', () => {
   })
 
   const createGuard = (maxWaitMs = Infinity) =>
-    new OutageGuard({ maxWaitMs, initialDelayMs: 1_000, maxDelayMs: 30_000 }, silentLogger)
+    new OutageGuard({ maxWaitMs, initialDelayMs: 1_000, maxDelayMs: 30_000, interruptGraceMs: 1_000 }, silentLogger)
 
   it('waits longer before each try, up to 30 seconds', async () => {
     const times: number[] = []
@@ -78,6 +78,34 @@ describe('OutageGuard', () => {
     await expect(createGuard().run(operation, AbortSignal.abort())).rejects.toThrow(InterruptedException)
     expect(operation).toHaveBeenCalledOnce()
     await expect(createGuard().run(() => Promise.resolve('stored'), AbortSignal.abort())).resolves.toBe('stored')
+  })
+
+  it('stops waiting for an operation that does not finish soon after an interruption', async () => {
+    const controller = new AbortController()
+    const onSettled = vi.fn()
+    const running = createGuard().run(() => new Promise(() => undefined), controller.signal)
+
+    running.catch(onSettled)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(onSettled).not.toHaveBeenCalled()
+
+    controller.abort()
+    await vi.advanceTimersByTimeAsync(999)
+    expect(onSettled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(running).rejects.toThrow(InterruptedException)
+  })
+
+  it('keeps the result of an operation that finishes soon after an interruption', async () => {
+    const controller = new AbortController()
+    const operation = Promise.withResolvers<string>()
+    const running = createGuard().run(() => operation.promise, controller.signal)
+
+    controller.abort()
+    await vi.advanceTimersByTimeAsync(500)
+    operation.resolve('stored')
+
+    await expect(running).resolves.toBe('stored')
   })
 
   it('names the ongoing outage', async () => {

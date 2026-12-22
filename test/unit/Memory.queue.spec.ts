@@ -64,6 +64,20 @@ describe('MemoryQueue', () => {
     expect(onIdle).toHaveBeenCalled()
   })
 
+  it('stops even if a job ignores the interruption', async () => {
+    const queue = new MemoryQueue({ concurrency: 1, maxAttempts: 2, backoffMs: 5_000 })
+    const onStopped = vi.fn()
+
+    queue.start(() => new Promise(() => undefined))
+    await queue.enqueue([job])
+    void queue.stop(1_000).then(onStopped)
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(onStopped).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(onStopped).toHaveBeenCalled()
+  })
+
   it('stops waiting for idle when stopped', async () => {
     const queue = new MemoryQueue({ concurrency: 1, maxAttempts: 2, backoffMs: 5_000 })
 

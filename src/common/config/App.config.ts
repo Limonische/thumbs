@@ -22,7 +22,8 @@ const settingsSchema = z.object({
     .transform(value => value.replace(/^\/+|\/+$/g, ''))
     .default(''),
   S3_ENDPOINT: z.url().optional(),
-  S3_REGION: z.string().default('us-east-1'),
+  S3_REGION: z.string().optional(),
+  AWS_REGION: z.string().default('us-east-1'),
   S3_FORCE_PATH_STYLE: z.stringbool().default(false),
   DATA_DIR: path.prefault('.thumbs'),
   DATABASE_URL: z.url().optional(),
@@ -59,7 +60,7 @@ const createStorageConfig = (settings: Settings) => {
     bucket: settings.S3_BUCKET,
     prefix: settings.S3_PREFIX,
     endpoint: settings.S3_ENDPOINT,
-    region: settings.S3_REGION,
+    region: settings.S3_REGION ?? settings.AWS_REGION,
     forcePathStyle: settings.S3_FORCE_PATH_STYLE,
   }
 }

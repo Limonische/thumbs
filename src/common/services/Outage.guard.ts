@@ -2,12 +2,15 @@ import type { Logger } from 'pino'
 
 import OutageException from '#src/common/exceptions/Outage.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
+import { abortable } from '#src/common/utils/abortable'
 import { delay } from '#src/common/utils/delay'
+import { settlesWithin } from '#src/common/utils/settlesWithin'
 
 export type OutageGuardOptions = {
   maxWaitMs: number
   initialDelayMs: number
   maxDelayMs: number
+  interruptGraceMs: number
 }
 
 export default class OutageGuard {
@@ -29,13 +32,27 @@ export default class OutageGuard {
   }
 
   public async run<T>(operation: () => Promise<T>, signal: AbortSignal) {
+    const attempt = () => this.runUntilInterrupted(operation, signal)
+
     try {
-      return await operation()
+      return await attempt()
     } catch (error) {
       if (!(error instanceof UnavailableException)) throw error
 
-      return await this.waitForRecovery(operation, error, signal)
+      return await this.waitForRecovery(attempt, error, signal)
     }
+  }
+
+  private async runUntilInterrupted<T>(operation: () => Promise<T>, signal: AbortSignal) {
+    const running = operation()
+
+    try {
+      await abortable(Promise.allSettled([running]), signal)
+    } catch (interruption) {
+      if (!(await settlesWithin(running, this.options.interruptGraceMs))) throw interruption
+    }
+
+    return await running
   }
 
   private async waitForRecovery<T>(operation: () => Promise<T>, firstError: UnavailableException, signal: AbortSignal) {

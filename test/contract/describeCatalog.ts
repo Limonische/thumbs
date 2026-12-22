@@ -303,18 +303,31 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
     describe('SourceRepository', () => {
       it('binds the database to one source folder', async () => {
         const sourceRepository = new SourceRepository(connection.database)
+        const source = await sourceRepository.bind('/videos', { relocate: false })
 
-        await sourceRepository.bind('/videos', { relocate: false })
-        await expect(sourceRepository.bind('/videos', { relocate: false })).resolves.toBeUndefined()
+        expect(source.path).toBe('/videos')
+        expect(await sourceRepository.bind('/videos', { relocate: false })).toEqual(source)
         await expect(sourceRepository.bind('/other', { relocate: false })).rejects.toThrow(SourceMismatchException)
       })
 
-      it('accepts a moved source folder when asked to', async () => {
+      it('finds the source folder without choosing one', async () => {
         const sourceRepository = new SourceRepository(connection.database)
 
-        await sourceRepository.bind('/videos', { relocate: false })
-        await sourceRepository.bind('/moved', { relocate: true })
-        await expect(sourceRepository.bind('/moved', { relocate: false })).resolves.toBeUndefined()
+        expect(await sourceRepository.find('/other')).toBeNull()
+
+        const source = await sourceRepository.bind('/videos', { relocate: false })
+
+        expect(await sourceRepository.find('/videos')).toEqual(source)
+        await expect(sourceRepository.find('/other')).rejects.toThrow(SourceMismatchException)
+      })
+
+      it('accepts a moved source folder when asked to, and keeps its library ID', async () => {
+        const sourceRepository = new SourceRepository(connection.database)
+        const { libraryId } = await sourceRepository.bind('/videos', { relocate: false })
+
+        expect(libraryId).toMatch(/^[\da-f-]{36}$/)
+        expect(await sourceRepository.bind('/moved', { relocate: true })).toMatchObject({ path: '/moved', libraryId })
+        expect(await sourceRepository.find('/moved')).toMatchObject({ libraryId })
       })
     })
   })
