@@ -7,6 +7,7 @@ import SourceUnreadableException from '#src/modules/file-system/exceptions/Sourc
 import type { ScannedVideo } from '#src/modules/scanner/types/ScannedVideo.type'
 
 const MACOS_COMPANION_PREFIX = '._'
+const REPLACEMENT_CHARACTER = '\uFFFD'
 
 export type VideoScannerOptions = {
   extensions: string[]
@@ -77,7 +78,11 @@ export default class VideoScanner {
 
   private async readInfo(path: string, sourceDir: string, onUnreadable: UnreadableHandler) {
     try {
-      return await this.fileSystem.getFileInfo(path)
+      const info = await this.fileSystem.getFileInfo(path)
+
+      if (!info && path.includes(REPLACEMENT_CHARACTER)) throw new Error('The file name is not valid UTF-8')
+
+      return info
     } catch (error) {
       onUnreadable(relative(sourceDir, path), error)
 

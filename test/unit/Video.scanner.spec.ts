@@ -83,6 +83,32 @@ describe('VideoScanner', () => {
     expect(onUnreadable.mock.calls).toEqual([['a.mp4', error]])
   })
 
+  it('reports a video whose name is not valid UTF-8', async () => {
+    const onUnreadable = vi.fn()
+
+    fileSystem.addFile('/videos/a.mp4')
+    fileSystem.addFile('/videos/caf\uFFFD.mp4')
+    vi.spyOn(fileSystem, 'getFileInfo').mockImplementation(path =>
+      Promise.resolve(path.endsWith('a.mp4') ? { path, size: 100, modifiedAt: 1_000, isDirectory: false } : null),
+    )
+
+    expect(await collectPaths(createScanner(), onUnreadable)).toEqual(['a.mp4'])
+    expect(onUnreadable).toHaveBeenCalledExactlyOnceWith(
+      'caf\uFFFD.mp4',
+      expect.objectContaining({ message: 'The file name is not valid UTF-8' }),
+    )
+  })
+
+  it('does not report a file that disappears during the scan', async () => {
+    const onUnreadable = vi.fn()
+
+    fileSystem.addFile('/videos/a.mp4')
+    vi.spyOn(fileSystem, 'getFileInfo').mockResolvedValue(null)
+
+    expect(await collectPaths(createScanner(), onUnreadable)).toEqual([])
+    expect(onUnreadable).not.toHaveBeenCalled()
+  })
+
   it('stops between two folders when interrupted, even if there are no videos', async () => {
     const controller = new AbortController()
     const onUnreadable = vi.fn()

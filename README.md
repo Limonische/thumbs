@@ -76,7 +76,7 @@ Useful options for `run` and `scan`: `--watch` keeps scanning, `--verify` restor
 | Exit code | Meaning                                                               |
 | --------- | --------------------------------------------------------------------- |
 | 0         | Success                                                               |
-| 1         | Finished, but some videos failed or some folders were unreadable      |
+| 1         | Finished, but some videos failed or some paths were unreadable        |
 | 2         | Could not run: wrong settings, unreadable source, unreachable service |
 | 130       | Interrupted. `worker` and `--watch` exit with 0 instead               |
 | 137       | Ended itself, because a file system call was frozen                   |
@@ -190,6 +190,7 @@ The Docker tests start their own containers on random ports and remove them afte
 - A file replaced by one with the same size and modified time is not noticed.
 - A renamed video is processed again, and its old thumbnail stays until `prune`.
 - A deleted video that was never processed stays `pending` in `status` until `prune`.
+- A video whose name is not valid UTF-8 is skipped with a warning. Renaming it helps.
 - A process frozen by the operating system cannot be killed. The worker starts no more work once too many are frozen.
 - The embedded database allows one command at a time. Set `DATABASE_URL` to run several. If a container is killed while using it, the next one cannot tell whether the first still runs, and asks you to delete the lock.
 - Service managers that signal every process at once, as systemd does by default, also stop ffmpeg. Set `KillMode=mixed`.

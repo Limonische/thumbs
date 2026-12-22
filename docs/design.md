@@ -211,7 +211,7 @@ The lock is a folder, because renaming one into place is atomic on every file sy
 5. If more than 10,000 jobs are waiting, pause until the backlog shrinks. This protects Redis memory.
 6. After a complete walk, set `missingSince` on videos that were not seen.
 
-An unreadable subfolder is logged and skipped, and nothing beneath it is marked missing. A folder that takes longer than 30 seconds to answer counts as unreadable. Files with a modified time in the future are processed normally. An unreadable source folder stops the scan. A scan that crashes marks nothing missing.
+An unreadable subfolder is logged and skipped, and nothing beneath it is marked missing. The same goes for a video whose name is not valid UTF-8, which Linux allows: Node cannot pass such a name to ffmpeg, and Postgres cannot store it. A folder that takes longer than 30 seconds to answer counts as unreadable. Files with a modified time in the future are processed normally. An unreadable source folder stops the scan. A scan that crashes marks nothing missing.
 
 `--verify` also checks that each `done` thumbnail still exists in storage, and marks it `pending` if not.
 
