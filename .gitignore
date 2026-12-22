@@ -1,0 +1,10 @@
+node_modules
+dist
+coverage
+.env
+.thumbs
+/thumbnails
+/samples
+.superpowers
+.DS_Store
+*.log

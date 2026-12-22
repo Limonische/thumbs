@@ -34,17 +34,17 @@ Public API, web UI, authentication, Kubernetes manifests, several thumbnail size
 
 ## 2. Approaches considered
 
-| Approach | Trade-off |
-|---|---|
-| A. One-shot command with in-process concurrency | Simplest to run, limited to one machine |
-| **B. Scanner and workers over a queue (chosen)** | Scales across machines, needs Redis and Postgres |
-| C. Long-running watcher | Picks up new files by itself, needs care with half-copied files and disconnected drives |
+| Approach                                         | Trade-off                                                                               |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| A. One-shot command with in-process concurrency  | Simplest to run, limited to one machine                                                 |
+| **B. Scanner and workers over a queue (chosen)** | Scales across machines, needs Redis and Postgres                                        |
+| C. Long-running watcher                          | Picks up new files by itself, needs care with half-copied files and disconnected drives |
 
 B is the target architecture. A and C are also available, because they differ only in two independent settings: where jobs run (in-process or Redis) and when scans happen (once or repeatedly).
 
-| | Once | Repeatedly |
-|---|---|---|
-| In-process | `thumbs run` | `thumbs run --watch` |
+|                   | Once                            | Repeatedly                              |
+| ----------------- | ------------------------------- | --------------------------------------- |
+| In-process        | `thumbs run`                    | `thumbs run --watch`                    |
 | Redis and workers | `thumbs scan` + `thumbs worker` | `thumbs scan --watch` + `thumbs worker` |
 
 ## 3. Architecture
@@ -68,28 +68,28 @@ Every worker needs the source folder mounted at the same path, because ffmpeg ta
 
 ### Commands
 
-| Command | Purpose | Needs |
-|---|---|---|
-| `thumbs run [source]` | Scan and generate in one process | Source, storage, ffmpeg |
-| `thumbs scan [source]` | Record videos and queue jobs | Source, Redis, Postgres |
-| `thumbs worker` | Process queued jobs | Source, storage, ffmpeg, Redis, Postgres |
-| `thumbs status` | Show counts and recent failures | Database |
-| `thumbs retry-failed` | Mark failed videos as pending and reset `unfinishedAttempts`, so the next scan or run queues them | Database |
-| `thumbs prune` | Preview or remove thumbnails of deleted videos | Source, storage, database |
-| `thumbs migrate` | Apply database migrations | Postgres |
+| Command                | Purpose                                                                                           | Needs                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `thumbs run [source]`  | Scan and generate in one process                                                                  | Source, storage, ffmpeg                  |
+| `thumbs scan [source]` | Record videos and queue jobs                                                                      | Source, Redis, Postgres                  |
+| `thumbs worker`        | Process queued jobs                                                                               | Source, storage, ffmpeg, Redis, Postgres |
+| `thumbs status`        | Show counts and recent failures                                                                   | Database                                 |
+| `thumbs retry-failed`  | Mark failed videos as pending and reset `unfinishedAttempts`, so the next scan or run queues them | Database                                 |
+| `thumbs prune`         | Preview or remove thumbnails of deleted videos                                                    | Source, storage, database                |
+| `thumbs migrate`       | Apply database migrations                                                                         | Postgres                                 |
 
 `run` applies migrations itself. In the distributed setup `migrate` runs once before the other services, so workers don't race each other.
 
 All commands read the same settings from flags, environment variables or a `.env` file:
 
-| Setting | Default |
-|---|---|
-| `SOURCE_DIR` | None, required where the table says so |
-| `STORAGE_DRIVER` | `local`, or `s3` with its bucket settings |
-| `OUTPUT_DIR` | `./thumbnails`, for local storage |
-| `DATA_DIR` | `./.thumbs`, for the embedded database |
-| `DATABASE_URL`, `REDIS_URL` | None, required by `scan` and `worker` |
-| `FFMPEG_PATH` | `ffmpeg` on the `PATH` |
+| Setting                     | Default                                   |
+| --------------------------- | ----------------------------------------- |
+| `SOURCE_DIR`                | None, required where the table says so    |
+| `STORAGE_DRIVER`            | `local`, or `s3` with its bucket settings |
+| `OUTPUT_DIR`                | `./thumbnails`, for local storage         |
+| `DATA_DIR`                  | `./.thumbs`, for the embedded database    |
+| `DATABASE_URL`, `REDIS_URL` | None, required by `scan` and `worker`     |
+| `FFMPEG_PATH`               | `ffmpeg` on the `PATH`                    |
 
 Commands check what they need at startup. A missing ffmpeg stops the command instead of failing every video.
 
@@ -149,38 +149,38 @@ export default interface JobConsumerInterface {
 - `ProcessJob` receives the job, the attempt number with a flag for the last one, and an abort signal. The queue owns retries. The processor records a final failure in the database before reporting it to the queue, so a failure is never lost between the two.
 - `enqueue` ignores a job that is already waiting or active.
 
-| Interface | Ships with | Could add later |
-|---|---|---|
-| `ThumbnailStorageInterface` | Local disk, S3 | GCS, Azure |
-| `JobProducerInterface`, `JobConsumerInterface` | In-memory, BullMQ | SQS, RabbitMQ |
-| `FileSystemInterface` | Node | Other remote file systems |
-| `StartThumbnailProcess` | ffmpeg | Other generators |
+| Interface                                      | Ships with        | Could add later           |
+| ---------------------------------------------- | ----------------- | ------------------------- |
+| `ThumbnailStorageInterface`                    | Local disk, S3    | GCS, Azure                |
+| `JobProducerInterface`, `JobConsumerInterface` | In-memory, BullMQ | SQS, RabbitMQ             |
+| `FileSystemInterface`                          | Node              | Other remote file systems |
+| `StartThumbnailProcess`                        | ffmpeg            | Other generators          |
 
 ## 5. Data model
 
 **`videos`**
 
-| Column | Notes |
-|---|---|
-| `id` | Primary key |
-| `path` | Relative to the source folder, unique |
+| Column               | Notes                                                       |
+| -------------------- | ----------------------------------------------------------- |
+| `id`                 | Primary key                                                 |
+| `path`               | Relative to the source folder, unique                       |
 | `size`, `modifiedAt` | The version of the file, `modifiedAt` in whole milliseconds |
-| `status` | `pending`, `done` or `failed` |
-| `thumbnailKey` | Set when done |
-| `lastError` | Set when failed |
-| `unfinishedAttempts` | Attempts in a row that started and never recorded a result |
-| `lastSeenAt` | Updated by every scan that finds the file |
-| `missingSince` | Set when a complete scan no longer finds it |
+| `status`             | `pending`, `done` or `failed`                               |
+| `thumbnailKey`       | Set when done                                               |
+| `lastError`          | Set when failed                                             |
+| `unfinishedAttempts` | Attempts in a row that started and never recorded a result  |
+| `lastSeenAt`         | Updated by every scan that finds the file                   |
+| `missingSince`       | Set when a complete scan no longer finds it                 |
 
 **`attempts`**
 
-| Column | Notes |
-|---|---|
-| `id`, `videoId` | Removed together with the video |
-| `size`, `modifiedAt` | The version that was processed |
-| `startedAt`, `durationMs` | |
-| `result` | `succeeded`, `failed`, `timed-out`, `superseded`, `interrupted` by a shutdown, or empty if the worker died |
-| `errorOutput` | Last 4 KB of stderr |
+| Column                    | Notes                                                                                                      |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `id`, `videoId`           | Removed together with the video                                                                            |
+| `size`, `modifiedAt`      | The version that was processed                                                                             |
+| `startedAt`, `durationMs` |                                                                                                            |
+| `result`                  | `succeeded`, `failed`, `timed-out`, `superseded`, `interrupted` by a shutdown, or empty if the worker died |
+| `errorOutput`             | Last 4 KB of stderr                                                                                        |
 
 Postgres serves the distributed setup. `thumbs run` uses PGlite, which is Postgres embedded in the process, stored in `DATA_DIR`. Both use one schema and one set of migrations. PGlite allows one process at a time, so commands take a lock file and fail with a clear message if another one is running. Setting `DATABASE_URL` makes every command use Postgres.
 
@@ -221,15 +221,15 @@ The job ID is `thumb-` plus a SHA-256 hash of path, size and modified time. Over
 
 ### Failures
 
-| Failure | Handling |
-|---|---|
-| ffmpeg reports a corrupt file or no video stream | Fail immediately, no retry |
-| Any other error for one video | Up to 3 attempts, exponential backoff from 5 seconds with jitter |
-| Storage, database or source folder unavailable | Wait and retry in place, without using up an attempt |
-| Longer than the timeout (default 2 minutes) | Kill, wait up to 5 seconds, count as a failed attempt |
-| Process still alive 5 seconds after the kill | Release the slot and count the process as stuck until it exits |
-| File system call longer than 30 seconds | Fail the attempt and count the call as stuck until it returns |
-| Worker crash | BullMQ hands the job to another worker, up to the limit of three unfinished attempts |
+| Failure                                          | Handling                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| ffmpeg reports a corrupt file or no video stream | Fail immediately, no retry                                                           |
+| Any other error for one video                    | Up to 3 attempts, exponential backoff from 5 seconds with jitter                     |
+| Storage, database or source folder unavailable   | Wait and retry in place, without using up an attempt                                 |
+| Longer than the timeout (default 2 minutes)      | Kill, wait up to 5 seconds, count as a failed attempt                                |
+| Process still alive 5 seconds after the kill     | Release the slot and count the process as stuck until it exits                       |
+| File system call longer than 30 seconds          | Fail the attempt and count the call as stuck until it returns                        |
+| Worker crash                                     | BullMQ hands the job to another worker, up to the limit of three unfinished attempts |
 
 Permanent errors are recognised by known stderr messages. Unknown messages are retried, since a needless retry costs less than a wrongly abandoned video. One failed video never stops a run.
 
@@ -291,16 +291,16 @@ The `thumbnail` filter picks a representative frame from the first 100, about 4 
 
 ## 8. Stack
 
-| Choice | Reason |
-|---|---|
-| TypeScript 6.0, Node 24, ES modules | Insightful uses TypeScript. Version 6.0 because `typescript-eslint` does not support 7 yet |
-| pnpm | Fast, strict about undeclared dependencies |
-| BullMQ, Redis | Retries, backoff and crash recovery ready-made |
-| Drizzle, Postgres, PGlite | One schema for both database setups |
-| AWS SDK v3 | S3 and compatible services |
-| Commander, zod, pino, prom-client | Commands, configuration checks, logs, metrics |
-| Vitest, Testcontainers | Tests, including real Redis, Postgres and S3 |
-| tsx, tsc | Development and builds. Node's own TypeScript support rejects enums and parameter properties, which this code style uses |
+| Choice                              | Reason                                                                                                                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| TypeScript 6.0, Node 24, ES modules | Insightful uses TypeScript. Version 6.0 because `typescript-eslint` does not support 7 yet                               |
+| pnpm                                | Fast, strict about undeclared dependencies                                                                               |
+| BullMQ, Redis                       | Retries, backoff and crash recovery ready-made                                                                           |
+| Drizzle, Postgres, PGlite           | One schema for both database setups                                                                                      |
+| AWS SDK v3                          | S3 and compatible services                                                                                               |
+| Commander, zod, pino, prom-client   | Commands, configuration checks, logs, metrics                                                                            |
+| Vitest, Testcontainers              | Tests, including real Redis, Postgres and S3                                                                             |
+| tsx, tsc                            | Development and builds. Node's own TypeScript support rejects enums and parameter properties, which this code style uses |
 
 No framework or dependency injection container. Classes receive dependencies through constructors, and each command wires up its own.
 
@@ -318,16 +318,16 @@ BullMQ 6 can also run on Postgres, which would remove Redis from the setup. Redi
 
 ### Tooling
 
-| Tool | Setup |
-|---|---|
-| `.editorconfig` | UTF-8, LF, two spaces |
-| Prettier | The formatting above, run separately from ESLint |
+| Tool                   | Setup                                                                                                                       |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `.editorconfig`        | UTF-8, LF, two spaces                                                                                                       |
+| Prettier               | The formatting above, run separately from ESLint                                                                            |
 | ESLint 10, flat config | `typescript-eslint` type-checked rules, member accessibility, import order, `consistent-type-imports`, no floating promises |
-| TypeScript | `strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `noUnusedLocals`, `noUnusedParameters` |
-| Import paths | `#src/*` through `package.json` `imports`, which Node and TypeScript both resolve without a plugin |
-| husky, lint-staged | Lint and format staged files |
-| commitlint | Conventional commits |
-| GitHub Actions | Lint, type check, unit and integration tests as parallel jobs |
+| TypeScript             | `strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `noUnusedLocals`, `noUnusedParameters`                        |
+| Import paths           | `#src/*` through `package.json` `imports`, which Node and TypeScript both resolve without a plugin                          |
+| husky, lint-staged     | Lint and format staged files                                                                                                |
+| commitlint             | Conventional commits                                                                                                        |
+| GitHub Actions         | Lint, type check, unit and integration tests as parallel jobs                                                               |
 
 ## 10. Structure
 
