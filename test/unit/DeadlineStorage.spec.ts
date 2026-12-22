@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import UnavailableException from '#src/common/exceptions/UnavailableException'
-import DeadlineStorage from '#src/modules/resilience/DeadlineStorage'
-import StuckOperationsTracker from '#src/modules/resilience/StuckOperationsTracker'
+import DeadlineStorage from '#src/infrastructure/storage/DeadlineStorage'
+import UnavailableException from '#src/shared/exceptions/UnavailableException'
+import StuckOperationsTracker from '#src/shared/resilience/StuckOperationsTracker'
 import MemoryStorage from '#test/fakes/MemoryStorage'
 
 const DEADLINE_MS = 30_000

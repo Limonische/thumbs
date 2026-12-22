@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import ConfigurationException from '#src/common/exceptions/ConfigurationException'
-import UnavailableException from '#src/common/exceptions/UnavailableException'
-import { toDatabaseError } from '#src/modules/database/toDatabaseError'
+import { toDatabaseError } from '#src/infrastructure/database/toDatabaseError'
+import ConfigurationException from '#src/shared/exceptions/ConfigurationException'
+import UnavailableException from '#src/shared/exceptions/UnavailableException'
 
 const createError = (code: string) => Object.assign(new Error(`error ${code}`), { code })
 const wrap = (cause: Error) => new Error('Failed query: select 1', { cause })

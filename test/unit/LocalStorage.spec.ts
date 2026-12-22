@@ -4,8 +4,8 @@ import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import UnavailableException from '#src/common/exceptions/UnavailableException'
-import LocalStorage from '#src/modules/storage/LocalStorage'
+import LocalStorage from '#src/infrastructure/storage/LocalStorage'
+import UnavailableException from '#src/shared/exceptions/UnavailableException'
 import { describeStorage } from '#test/contract/describeStorage'
 
 describeStorage('local disk', async () => {

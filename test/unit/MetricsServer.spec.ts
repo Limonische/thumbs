@@ -3,13 +3,13 @@ import { createServer } from 'node:net'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import ConfigurationException from '#src/common/exceptions/ConfigurationException'
-import UnavailableException from '#src/common/exceptions/UnavailableException'
-import AttemptResult from '#src/modules/database/AttemptResult'
-import MetricsObserver from '#src/modules/metrics/MetricsObserver'
-import type { HealthChecks } from '#src/modules/metrics/MetricsServer'
-import MetricsServer from '#src/modules/metrics/MetricsServer'
-import StuckOperationsTracker from '#src/modules/resilience/StuckOperationsTracker'
+import AttemptResult from '#src/infrastructure/database/AttemptResult'
+import MetricsObserver from '#src/infrastructure/metrics/MetricsObserver'
+import type { HealthChecks } from '#src/infrastructure/metrics/MetricsServer'
+import MetricsServer from '#src/infrastructure/metrics/MetricsServer'
+import ConfigurationException from '#src/shared/exceptions/ConfigurationException'
+import UnavailableException from '#src/shared/exceptions/UnavailableException'
+import StuckOperationsTracker from '#src/shared/resilience/StuckOperationsTracker'
 
 const isHealthy = () => Promise.resolve()
 

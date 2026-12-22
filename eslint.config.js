@@ -4,35 +4,20 @@ import { importX } from 'eslint-plugin-import-x'
 import { defineConfig } from 'eslint/config'
 import tseslint from 'typescript-eslint'
 
-const MODULE_LAYERS = [
-  ['file-system', 'queue', 'storage'],
-  ['database', 'resilience'],
-  ['prune', 'scanner', 'thumbnail'],
-  ['metrics'],
-]
+const LAYERS = ['commands', 'setup', 'features', 'infrastructure', 'shared']
 
-const restrictModuleImports = (module, layer) => {
-  const forbidden = MODULE_LAYERS.slice(layer)
-    .flat()
-    .filter(name => name !== module)
-
-  return {
-    files: [`src/modules/${module}/**/*.ts`],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            { regex: `^#src/(commands|modules/(${forbidden.join('|')}))/`, message: 'Import lower layers only' },
-          ],
-        },
-      ],
-    },
-  }
-}
+const allowImportsFromLowerLayers = (layer, index) => ({
+  files: [`src/${layer}/**/*.ts`],
+  rules: {
+    'no-restricted-imports': [
+      'error',
+      { patterns: [{ regex: `^#src/(${LAYERS.slice(0, index).join('|')})/`, message: 'Import lower layers only' }] },
+    ],
+  },
+})
 
 export default defineConfig(
-  { ignores: ['dist', 'coverage', 'src/modules/database/migrations'] },
+  { ignores: ['dist', 'coverage', 'src/infrastructure/database/migrations'] },
   js.configs.recommended,
   {
     files: ['**/*.ts'],
@@ -49,13 +34,7 @@ export default defineConfig(
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
     },
   },
-  {
-    files: ['src/common/**/*.ts'],
-    rules: {
-      'no-restricted-imports': ['error', { patterns: [{ regex: '^#src/(modules|commands)/' }] }],
-    },
-  },
-  MODULE_LAYERS.flatMap((modules, layer) => modules.map(module => restrictModuleImports(module, layer))),
+  LAYERS.slice(1).map((layer, index) => allowImportsFromLowerLayers(layer, index + 1)),
   {
     files: ['test/**/*.ts'],
     rules: { '@typescript-eslint/unbound-method': 'off' },

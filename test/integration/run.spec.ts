@@ -7,9 +7,9 @@ import { promisify } from 'node:util'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it as baseIt, vi } from 'vitest'
 
-import AttemptResult from '#src/modules/database/AttemptResult'
-import { connectToDatabase } from '#src/modules/database/connectToDatabase'
-import { attempts } from '#src/modules/database/schema'
+import AttemptResult from '#src/infrastructure/database/AttemptResult'
+import { connectToDatabase } from '#src/infrastructure/database/connectToDatabase'
+import { attempts } from '#src/infrastructure/database/schema'
 import { createCorruptVideo, createVideo, getImageSize } from '#test/integration/createSamples'
 import { FAKE_FFMPEG_PATH, runCli, startCli } from '#test/integration/runCli'
 
@@ -390,7 +390,7 @@ describe.concurrent('thumbs run', () => {
 
     const script = `
       import { open } from 'node:fs/promises'
-      import StuckOperationsTracker from '#src/modules/resilience/StuckOperationsTracker'
+      import StuckOperationsTracker from '#src/shared/resilience/StuckOperationsTracker'
       import { executeCommand } from '#src/commands/utils/executeCommand'
 
       await executeCommand(async context => {

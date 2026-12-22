@@ -1,12 +1,12 @@
 import type { Command } from 'commander'
 
-import ExitCode from '#src/commands/ExitCode'
 import { executeCommand } from '#src/commands/utils/executeCommand'
+import ExitCode from '#src/commands/utils/ExitCode'
 import { formatStatus } from '#src/commands/utils/formatStatus'
 import { addDataOption } from '#src/commands/utils/options'
 import type { ConfigFlags } from '#src/commands/utils/readConfig'
 import { readConfig } from '#src/commands/utils/readConfig'
-import { openDatabase } from '#src/modules/database/openDatabase'
+import { openDatabase } from '#src/infrastructure/database/openDatabase'
 
 const MAX_FAILURES = 20
 

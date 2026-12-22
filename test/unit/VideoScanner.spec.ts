@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import InterruptedException from '#src/common/exceptions/InterruptedException'
-import SourceUnreadableException from '#src/modules/file-system/SourceUnreadableException'
-import VideoScanner from '#src/modules/scanner/VideoScanner'
+import VideoScanner from '#src/features/scan/VideoScanner'
+import SourceUnreadableException from '#src/infrastructure/filesystem/SourceUnreadableException'
+import InterruptedException from '#src/shared/exceptions/InterruptedException'
 import MemoryFileSystem from '#test/fakes/MemoryFileSystem'
 
 describe('VideoScanner', () => {

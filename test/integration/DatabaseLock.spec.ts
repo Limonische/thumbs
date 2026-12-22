@@ -34,7 +34,7 @@ it('gives the lock to only one of several processes that start together, also af
 
   const script = `
     import { setTimeout as sleep } from 'node:timers/promises'
-    import DatabaseLock from '#src/modules/database/DatabaseLock'
+    import DatabaseLock from '#src/infrastructure/database/DatabaseLock'
 
     const startsAt = ${Date.now() + 2_000}
     const acquired = []

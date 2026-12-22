@@ -6,8 +6,8 @@ import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import DatabaseLock from '#src/modules/database/DatabaseLock'
-import DatabaseLockedException from '#src/modules/database/DatabaseLockedException'
+import DatabaseLock from '#src/infrastructure/database/DatabaseLock'
+import DatabaseLockedException from '#src/infrastructure/database/DatabaseLockedException'
 
 describe('DatabaseLock', () => {
   let dataDir: string

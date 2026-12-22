@@ -2,13 +2,13 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import InterruptedException from '#src/common/exceptions/InterruptedException'
-import PermanentException from '#src/common/exceptions/PermanentException'
-import type JobConsumerInterface from '#src/modules/queue/JobConsumerInterface'
-import type { AttemptContext, ProcessJob } from '#src/modules/queue/JobConsumerInterface'
-import type JobProducerInterface from '#src/modules/queue/JobProducerInterface'
-import type { ThumbnailJob } from '#src/modules/queue/JobProducerInterface'
-import type { QueueOptions } from '#src/modules/queue/MemoryQueue'
+import type JobConsumerInterface from '#src/infrastructure/queue/JobConsumerInterface'
+import type { AttemptContext, ProcessJob } from '#src/infrastructure/queue/JobConsumerInterface'
+import type JobProducerInterface from '#src/infrastructure/queue/JobProducerInterface'
+import type { ThumbnailJob } from '#src/infrastructure/queue/JobProducerInterface'
+import type { QueueOptions } from '#src/infrastructure/queue/MemoryQueue'
+import InterruptedException from '#src/shared/exceptions/InterruptedException'
+import PermanentException from '#src/shared/exceptions/PermanentException'
 
 export type QueueUnderTest = {
   producer: JobProducerInterface

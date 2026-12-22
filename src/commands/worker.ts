@@ -2,26 +2,27 @@ import { once } from 'node:events'
 
 import type { Command } from 'commander'
 
-import ExitCode from '#src/commands/ExitCode'
-import type { Services } from '#src/commands/utils/createServices'
-import { createServices } from '#src/commands/utils/createServices'
-import { createThumbnailService } from '#src/commands/utils/createThumbnailService'
 import type { CommandContext } from '#src/commands/utils/executeCommand'
 import { executeCommand } from '#src/commands/utils/executeCommand'
+import ExitCode from '#src/commands/utils/ExitCode'
 import { addOutputOption, addProcessingOptions, addSourceArgument } from '#src/commands/utils/options'
 import type { ConfigFlags } from '#src/commands/utils/readConfig'
-import { requireRedisUrl } from '#src/common/config'
-import InterruptedException from '#src/common/exceptions/InterruptedException'
-import { delay } from '#src/common/utils/waiting'
-import type { OpenDatabase } from '#src/modules/database/openDatabase'
-import { openDatabase } from '#src/modules/database/openDatabase'
-import MetricsObserver from '#src/modules/metrics/MetricsObserver'
-import MetricsServer from '#src/modules/metrics/MetricsServer'
-import BullMqConsumer from '#src/modules/queue/BullMqConsumer'
-import BullMqProducer from '#src/modules/queue/BullMqProducer'
-import { assertRedisAvailable } from '#src/modules/queue/RedisConnection'
-import OutageGuard from '#src/modules/resilience/OutageGuard'
-import { assertFfmpegAvailable } from '#src/modules/thumbnail/FfmpegProcess'
+import { readConfig } from '#src/commands/utils/readConfig'
+import { requireRedisUrl } from '#src/config'
+import { assertFfmpegAvailable } from '#src/features/thumbnail/FfmpegProcess'
+import type { OpenDatabase } from '#src/infrastructure/database/openDatabase'
+import { openDatabase } from '#src/infrastructure/database/openDatabase'
+import MetricsObserver from '#src/infrastructure/metrics/MetricsObserver'
+import MetricsServer from '#src/infrastructure/metrics/MetricsServer'
+import BullMqConsumer from '#src/infrastructure/queue/BullMqConsumer'
+import BullMqProducer from '#src/infrastructure/queue/BullMqProducer'
+import { assertRedisAvailable } from '#src/infrastructure/queue/RedisConnection'
+import type { Services } from '#src/setup/createServices'
+import { createServices } from '#src/setup/createServices'
+import { createThumbnailService } from '#src/setup/createThumbnailService'
+import InterruptedException from '#src/shared/exceptions/InterruptedException'
+import OutageGuard from '#src/shared/resilience/OutageGuard'
+import { delay } from '#src/shared/utils/waiting'
 
 const FIRST_SCAN_POLL_MS = 1_000
 
@@ -80,7 +81,7 @@ const processQueue = async ({ services, database, libraryId, redisUrl, signal }:
 }
 
 const work = (source: string | undefined, flags: ConfigFlags) => async (context: CommandContext) => {
-  const services = await createServices(source, flags, context)
+  const services = await createServices(readConfig(flags, source), context.watchStuckOperations)
   const { config, logger } = services
   const { signal } = context
   const redisUrl = requireRedisUrl(config)

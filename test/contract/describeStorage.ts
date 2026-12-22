@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorageInterface'
+import type ThumbnailStorageInterface from '#src/infrastructure/storage/ThumbnailStorageInterface'
 
 export type StorageUnderTest = {
   storage: ThumbnailStorageInterface

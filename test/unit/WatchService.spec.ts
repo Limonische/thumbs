@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import SourceUnreadableException from '#src/modules/file-system/SourceUnreadableException'
-import WatchService from '#src/modules/scanner/WatchService'
+import WatchService from '#src/features/scan/WatchService'
+import SourceUnreadableException from '#src/infrastructure/filesystem/SourceUnreadableException'
 import { silentLogger } from '#test/fakes/silentLogger'
 
 const wait = (durationMs: number) => new Promise<void>(resolve => setTimeout(resolve, durationMs))

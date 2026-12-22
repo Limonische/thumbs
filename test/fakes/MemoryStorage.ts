@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 
-import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorageInterface'
+import type ThumbnailStorageInterface from '#src/infrastructure/storage/ThumbnailStorageInterface'
 
 export default class MemoryStorage implements ThumbnailStorageInterface {
   public readonly location = 'memory'

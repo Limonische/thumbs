@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import NodeFileSystem from '#src/modules/file-system/NodeFileSystem'
+import NodeFileSystem from '#src/infrastructure/filesystem/NodeFileSystem'
 
 describe('NodeFileSystem', () => {
   const fileSystem = new NodeFileSystem()

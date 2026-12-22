@@ -1,24 +1,25 @@
 import type { Command } from 'commander'
 
-import ExitCode from '#src/commands/ExitCode'
-import type { ScanFlags } from '#src/commands/utils/createScan'
-import { createScan } from '#src/commands/utils/createScan'
-import { createServices } from '#src/commands/utils/createServices'
 import type { CommandContext } from '#src/commands/utils/executeCommand'
 import { executeCommand } from '#src/commands/utils/executeCommand'
+import ExitCode from '#src/commands/utils/ExitCode'
+import { formatCount } from '#src/commands/utils/formatCount'
+import type { ScanFlags } from '#src/commands/utils/options'
 import { addOutputOption, addScanOptions, addSourceArgument } from '#src/commands/utils/options'
 import type { ConfigFlags } from '#src/commands/utils/readConfig'
-import { requireRedisUrl } from '#src/common/config'
-import { formatCount } from '#src/common/utils/formatCount'
-import { openDatabase } from '#src/modules/database/openDatabase'
-import BullMqProducer from '#src/modules/queue/BullMqProducer'
-import { assertRedisAvailable } from '#src/modules/queue/RedisConnection'
-import WatchService from '#src/modules/scanner/WatchService'
+import { readConfig } from '#src/commands/utils/readConfig'
+import { requireRedisUrl } from '#src/config'
+import WatchService from '#src/features/scan/WatchService'
+import { openDatabase } from '#src/infrastructure/database/openDatabase'
+import BullMqProducer from '#src/infrastructure/queue/BullMqProducer'
+import { assertRedisAvailable } from '#src/infrastructure/queue/RedisConnection'
+import { createScan } from '#src/setup/createScan'
+import { createServices } from '#src/setup/createServices'
 
 type ScanCommandFlags = ConfigFlags & ScanFlags
 
 const scanLibrary = (source: string | undefined, flags: ScanCommandFlags) => async (context: CommandContext) => {
-  const services = await createServices(source, flags, context)
+  const services = await createServices(readConfig(flags, source), context.watchStuckOperations)
   const { config, sourceDir, sourceFolder, logger } = services
   const { signal } = context
   const redisUrl = requireRedisUrl(config)
@@ -34,7 +35,7 @@ const scanLibrary = (source: string | undefined, flags: ScanCommandFlags) => asy
 
     producer = new BullMqProducer(redisUrl, { libraryId }, logger)
 
-    const scan = createScan({ ...services, flags, database, producer, signal })
+    const scan = createScan({ ...services, verify: flags.verify, watch: flags.watch, database, producer, signal })
 
     if (flags.watch) {
       await new WatchService(scan, { intervalMs: config.intervalMs }, logger).watch(signal)

@@ -19,7 +19,7 @@
   "scripts": {
     "prepare": "husky",
     "dev": "tsx --conditions=development src/cli.ts",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R src/modules/database/migrations dist/modules/database/ && chmod +x dist/cli.js",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R src/infrastructure/database/migrations dist/infrastructure/database/ && chmod +x dist/cli.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

@@ -1,15 +1,16 @@
 import type { Command } from 'commander'
 
-import ExitCode from '#src/commands/ExitCode'
-import { createServices } from '#src/commands/utils/createServices'
 import type { CommandContext } from '#src/commands/utils/executeCommand'
 import { executeCommand } from '#src/commands/utils/executeCommand'
+import ExitCode from '#src/commands/utils/ExitCode'
+import { formatCount } from '#src/commands/utils/formatCount'
 import { addDataOption, addOutputOption, addSourceArgument } from '#src/commands/utils/options'
 import type { ConfigFlags } from '#src/commands/utils/readConfig'
-import { formatCount } from '#src/common/utils/formatCount'
-import { openDatabase } from '#src/modules/database/openDatabase'
-import type { PruneSummary } from '#src/modules/prune/PruneService'
-import PruneService from '#src/modules/prune/PruneService'
+import { readConfig } from '#src/commands/utils/readConfig'
+import type { PruneSummary } from '#src/features/prune/PruneService'
+import PruneService from '#src/features/prune/PruneService'
+import { openDatabase } from '#src/infrastructure/database/openDatabase'
+import { createServices } from '#src/setup/createServices'
 
 type PruneFlags = ConfigFlags & {
   apply: boolean
@@ -57,7 +58,10 @@ const report = (summary: PruneSummary, apply: boolean) => {
 }
 
 const prune = (source: string | undefined, flags: PruneFlags) => async (context: CommandContext) => {
-  const { config, sourceDir, ...services } = await createServices(source, flags, context)
+  const { config, sourceDir, ...services } = await createServices(
+    readConfig(flags, source),
+    context.watchStuckOperations,
+  )
   const { videos, sources, connection } = await openDatabase(config, { mustExist: true })
 
   try {

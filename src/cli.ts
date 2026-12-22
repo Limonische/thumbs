@@ -2,7 +2,7 @@
 
 import { loadEnvFile } from 'node:process'
 
-import { hasErrorCode } from '#src/common/utils/errors'
+import { hasErrorCode } from '#src/shared/utils/errors'
 
 const loadEnvironmentFile = () => {
   try {

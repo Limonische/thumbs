@@ -1,5 +1,11 @@
 import type { Command } from 'commander'
 
+export type ScanFlags = {
+  verify: boolean
+  relocate: boolean
+  watch: boolean
+}
+
 export const addSourceArgument = (command: Command) => command.argument('[source]', 'folder with videos (SOURCE_DIR)')
 
 export const addOutputOption = (command: Command) =>

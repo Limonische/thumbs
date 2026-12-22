@@ -6,13 +6,13 @@ import { promisify } from 'node:util'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import ConfigurationException from '#src/common/exceptions/ConfigurationException'
-import PermanentException from '#src/common/exceptions/PermanentException'
-import StuckOperationsTracker from '#src/modules/resilience/StuckOperationsTracker'
-import { createBestFrameStarter } from '#src/modules/thumbnail/BestFrameProcess'
-import { assertFfmpegAvailable } from '#src/modules/thumbnail/FfmpegProcess'
-import GenerationTimeoutException from '#src/modules/thumbnail/GenerationTimeoutException'
-import ThumbnailGenerator from '#src/modules/thumbnail/ThumbnailGenerator'
+import { createBestFrameStarter } from '#src/features/thumbnail/BestFrameProcess'
+import { assertFfmpegAvailable } from '#src/features/thumbnail/FfmpegProcess'
+import GenerationTimeoutException from '#src/features/thumbnail/GenerationTimeoutException'
+import ThumbnailGenerator from '#src/features/thumbnail/ThumbnailGenerator'
+import ConfigurationException from '#src/shared/exceptions/ConfigurationException'
+import PermanentException from '#src/shared/exceptions/PermanentException'
+import StuckOperationsTracker from '#src/shared/resilience/StuckOperationsTracker'
 import type { Scene } from '#test/integration/createSamples'
 import {
   createAudio,
@@ -241,7 +241,7 @@ describe.concurrent('ffmpeg', () => {
   it('survives when no file handles are left to start a process', async () => {
     const script = `
       import { openSync } from 'node:fs'
-      import { createBestFrameStarter } from '#src/modules/thumbnail/BestFrameProcess'
+      import { createBestFrameStarter } from '#src/features/thumbnail/BestFrameProcess'
 
       process.stdout.write('')
 

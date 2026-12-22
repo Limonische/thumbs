@@ -3,8 +3,8 @@ import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { loadConfig, requireRedisUrl, requireSourceDir } from '#src/common/config'
-import ConfigurationException from '#src/common/exceptions/ConfigurationException'
+import { loadConfig, requireRedisUrl, requireSourceDir } from '#src/config'
+import ConfigurationException from '#src/shared/exceptions/ConfigurationException'
 
 describe('loadConfig', () => {
   it('has defaults for everything but the source folder', () => {

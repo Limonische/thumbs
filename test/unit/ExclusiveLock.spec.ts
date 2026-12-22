@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import InterruptedException from '#src/common/exceptions/InterruptedException'
-import ExclusiveLock from '#src/modules/resilience/ExclusiveLock'
+import InterruptedException from '#src/shared/exceptions/InterruptedException'
+import ExclusiveLock from '#src/shared/resilience/ExclusiveLock'
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
 const { signal } = new AbortController()

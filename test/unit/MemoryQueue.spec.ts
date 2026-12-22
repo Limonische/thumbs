@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { ProcessJob } from '#src/modules/queue/JobConsumerInterface'
-import MemoryQueue from '#src/modules/queue/MemoryQueue'
+import type { ProcessJob } from '#src/infrastructure/queue/JobConsumerInterface'
+import MemoryQueue from '#src/infrastructure/queue/MemoryQueue'
 import { describeQueue } from '#test/contract/describeQueue'
 
 const job = { videoId: 1, path: 'a.mp4', size: 1, modifiedAt: 1 }

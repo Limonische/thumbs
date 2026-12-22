@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import UnavailableException from '#src/common/exceptions/UnavailableException'
-import StuckOperationException from '#src/modules/resilience/StuckOperationException'
-import StuckOperationsTracker from '#src/modules/resilience/StuckOperationsTracker'
+import UnavailableException from '#src/shared/exceptions/UnavailableException'
+import StuckOperationException from '#src/shared/resilience/StuckOperationException'
+import StuckOperationsTracker from '#src/shared/resilience/StuckOperationsTracker'
 
 it('is unavailable at the limit and recovers when operations settle', async () => {
   const stuck = new StuckOperationsTracker(2)

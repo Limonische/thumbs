@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import InterruptedException from '#src/common/exceptions/InterruptedException'
-import UnavailableException from '#src/common/exceptions/UnavailableException'
-import OutageGuard from '#src/modules/resilience/OutageGuard'
-import OutageTimeoutException from '#src/modules/resilience/OutageTimeoutException'
+import InterruptedException from '#src/shared/exceptions/InterruptedException'
+import UnavailableException from '#src/shared/exceptions/UnavailableException'
+import OutageGuard from '#src/shared/resilience/OutageGuard'
+import OutageTimeoutException from '#src/shared/resilience/OutageTimeoutException'
 import { silentLogger } from '#test/fakes/silentLogger'
 
 const { signal } = new AbortController()

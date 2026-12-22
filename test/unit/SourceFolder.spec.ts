@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import UnavailableException from '#src/common/exceptions/UnavailableException'
-import SourceFolder from '#src/modules/file-system/SourceFolder'
+import SourceFolder from '#src/infrastructure/filesystem/SourceFolder'
+import UnavailableException from '#src/shared/exceptions/UnavailableException'
 import MemoryFileSystem from '#test/fakes/MemoryFileSystem'
 
 describe('SourceFolder', () => {

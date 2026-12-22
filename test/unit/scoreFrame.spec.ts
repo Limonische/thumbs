@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import type { FrameStatistics } from '#src/modules/thumbnail/scoreFrame'
-import { parseFrameStatistics, scoreFrame } from '#src/modules/thumbnail/scoreFrame'
+import type { FrameStatistics } from '#src/features/thumbnail/scoreFrame'
+import { parseFrameStatistics, scoreFrame } from '#src/features/thumbnail/scoreFrame'
 
 const lively: FrameStatistics = { brightness: 104, darkest: 31, brightest: 209, saturation: 35, detail: 0.9 }
 

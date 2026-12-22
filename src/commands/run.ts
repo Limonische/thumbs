@@ -1,14 +1,10 @@
 import type { Command } from 'commander'
 
-import ExitCode from '#src/commands/ExitCode'
-import RunSummaryObserver from '#src/commands/RunSummaryObserver'
-import type { ScanFlags } from '#src/commands/utils/createScan'
-import { createScan } from '#src/commands/utils/createScan'
-import type { Services } from '#src/commands/utils/createServices'
-import { createServices } from '#src/commands/utils/createServices'
-import { createThumbnailService } from '#src/commands/utils/createThumbnailService'
 import type { CommandContext } from '#src/commands/utils/executeCommand'
 import { executeCommand } from '#src/commands/utils/executeCommand'
+import ExitCode from '#src/commands/utils/ExitCode'
+import { formatCount } from '#src/commands/utils/formatCount'
+import type { ScanFlags } from '#src/commands/utils/options'
 import {
   addDataOption,
   addOutputOption,
@@ -17,17 +13,22 @@ import {
   addSourceArgument,
 } from '#src/commands/utils/options'
 import type { ConfigFlags } from '#src/commands/utils/readConfig'
-import InterruptedException from '#src/common/exceptions/InterruptedException'
-import { formatCount } from '#src/common/utils/formatCount'
-import { abortable } from '#src/common/utils/waiting'
-import type { OpenDatabase } from '#src/modules/database/openDatabase'
-import { openDatabase } from '#src/modules/database/openDatabase'
-import MemoryQueue from '#src/modules/queue/MemoryQueue'
-import OutageGuard from '#src/modules/resilience/OutageGuard'
-import OutageTimeoutException from '#src/modules/resilience/OutageTimeoutException'
-import type { ScanSummary } from '#src/modules/scanner/ScanService'
-import WatchService from '#src/modules/scanner/WatchService'
-import { assertFfmpegAvailable } from '#src/modules/thumbnail/FfmpegProcess'
+import { readConfig } from '#src/commands/utils/readConfig'
+import RunSummaryObserver from '#src/commands/utils/RunSummaryObserver'
+import type { ScanSummary } from '#src/features/scan/ScanService'
+import WatchService from '#src/features/scan/WatchService'
+import { assertFfmpegAvailable } from '#src/features/thumbnail/FfmpegProcess'
+import type { OpenDatabase } from '#src/infrastructure/database/openDatabase'
+import { openDatabase } from '#src/infrastructure/database/openDatabase'
+import MemoryQueue from '#src/infrastructure/queue/MemoryQueue'
+import { createScan } from '#src/setup/createScan'
+import type { Services } from '#src/setup/createServices'
+import { createServices } from '#src/setup/createServices'
+import { createThumbnailService } from '#src/setup/createThumbnailService'
+import InterruptedException from '#src/shared/exceptions/InterruptedException'
+import OutageGuard from '#src/shared/resilience/OutageGuard'
+import OutageTimeoutException from '#src/shared/resilience/OutageTimeoutException'
+import { abortable } from '#src/shared/utils/waiting'
 
 type RunFlags = ConfigFlags & ScanFlags
 
@@ -62,7 +63,14 @@ const processLibrary = async ({ services, database, flags, signal }: RunOptions)
   const observer = new RunSummaryObserver()
   const outages = new OutageGuard({ maxWaitMs: flags.watch ? Infinity : config.maxOutageMs }, logger)
   const thumbnailService = createThumbnailService({ ...services, database, outages, observer })
-  const scan = createScan({ ...services, flags, database, producer: queue, signal: stopSignal })
+  const scan = createScan({
+    ...services,
+    verify: flags.verify,
+    watch: flags.watch,
+    database,
+    producer: queue,
+    signal: stopSignal,
+  })
 
   queue.start(async (job, context) => {
     try {
@@ -97,7 +105,7 @@ const processLibrary = async ({ services, database, flags, signal }: RunOptions)
 }
 
 const run = (source: string | undefined, flags: RunFlags) => async (context: CommandContext) => {
-  const services = await createServices(source, flags, context)
+  const services = await createServices(readConfig(flags, source), context.watchStuckOperations)
   const { config, sourceDir, sourceFolder } = services
 
   await assertFfmpegAvailable(config)

@@ -1,5 +1,5 @@
-import type { AppConfig } from '#src/common/config'
-import { loadConfig } from '#src/common/config'
+import type { AppConfig } from '#src/config'
+import { loadConfig } from '#src/config'
 
 export type ConfigFlags = {
   output?: string
