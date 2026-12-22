@@ -11,6 +11,7 @@ import DatabaseRepository from '#src/modules/database/Database.repository'
 import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
 
 export type MarkMissingOptions = {
+  seenIds: number[]
   seenBefore: Date
   unreadablePaths: string[]
 }
@@ -27,42 +28,31 @@ export default class VideoRepository extends DatabaseRepository {
   }
 
   public async record(files: VideoFile[]): Promise<VideoRecord[]> {
-    if (!files.length) return []
+    const unchanged = await this.listUnchanged(files)
+    const unchangedPaths = new Set(unchanged.map(({ path }) => path))
+    const recorded = await this.upsert(files.filter(({ path }) => !unchangedPaths.has(path)))
 
-    const isChanged = sql`(${videos.size}, ${videos.modifiedAt}) is distinct from (excluded."size", excluded."modifiedAt")`
-
-    return await this.query(database =>
-      database
-        .insert(videos)
-        .values(files.map(({ path, size, modifiedAt }) => ({ path, size, modifiedAt })))
-        .onConflictDoUpdate({
-          target: videos.path,
-          set: {
-            size: sql`excluded."size"`,
-            modifiedAt: sql`excluded."modifiedAt"`,
-            status: sql`case when ${isChanged} then ${VideoStatus.PENDING} else ${videos.status} end`,
-            lastError: sql`case when ${isChanged} then null else ${videos.lastError} end`,
-            unfinishedAttempts: sql`case when ${isChanged} then 0 else ${videos.unfinishedAttempts} end`,
-            lastSeenAt: sql`now()`,
-            missingSince: null,
-          },
-        })
-        .returning(),
-    )
+    return [...unchanged, ...recorded]
   }
 
   public async touch(paths: string[]) {
-    if (!paths.length) return
+    if (!paths.length) return []
 
-    await this.query(database =>
+    const touched = await this.query(database =>
       database
         .update(videos)
-        .set({ lastSeenAt: sql`now()`, missingSince: null })
-        .where(inArray(videos.path, paths)),
+        .set({ missingSince: null })
+        .where(inArray(videos.path, paths))
+        .returning({ id: videos.id }),
     )
+
+    return touched.map(({ id }) => id)
   }
 
-  public async markMissing({ seenBefore, unreadablePaths }: MarkMissingOptions) {
+  public async markMissing({ seenIds, seenBefore, unreadablePaths }: MarkMissingOptions) {
+    const isSeen = sql`exists (
+      select 1 from unnest(${sql.param(seenIds)}::bigint[]) as seen(id) where seen.id = ${videos.id}
+    )`
     const isProtected = sql`exists (
       select 1 from unnest(${sql.param(unreadablePaths)}::text[]) as unreadable(path)
       where ${videos.path} = unreadable.path or starts_with(${videos.path}, unreadable.path || '/')
@@ -72,7 +62,9 @@ export default class VideoRepository extends DatabaseRepository {
       database
         .update(videos)
         .set({ missingSince: sql`now()` })
-        .where(and(lt(videos.lastSeenAt, seenBefore), isNull(videos.missingSince), sql`not ${isProtected}`))
+        .where(
+          and(lt(videos.foundAt, seenBefore), isNull(videos.missingSince), sql`not ${isSeen}`, sql`not ${isProtected}`),
+        )
         .returning({ id: videos.id }),
     )
 
@@ -177,5 +169,50 @@ export default class VideoRepository extends DatabaseRepository {
     )
 
     return removed.length > 0
+  }
+
+  private async listUnchanged(files: VideoFile[]) {
+    if (!files.length) return []
+
+    const filesByPath = new Map(files.map(file => [file.path, file]))
+    const known = await this.query(database =>
+      database
+        .select()
+        .from(videos)
+        .where(
+          and(sql`${videos.path} = any(${sql.param([...filesByPath.keys()])}::text[])`, isNull(videos.missingSince)),
+        ),
+    )
+
+    return known.filter(({ path, size, modifiedAt }) => {
+      const file = filesByPath.get(path)
+
+      return file?.size === size && file.modifiedAt === modifiedAt
+    })
+  }
+
+  private async upsert(files: VideoFile[]): Promise<VideoRecord[]> {
+    if (!files.length) return []
+
+    const isChanged = sql`(${videos.size}, ${videos.modifiedAt}) is distinct from (excluded."size", excluded."modifiedAt")`
+
+    return await this.query(database =>
+      database
+        .insert(videos)
+        .values(files.map(({ path, size, modifiedAt }) => ({ path, size, modifiedAt })))
+        .onConflictDoUpdate({
+          target: videos.path,
+          set: {
+            size: sql`excluded."size"`,
+            modifiedAt: sql`excluded."modifiedAt"`,
+            status: sql`case when ${isChanged} then ${VideoStatus.PENDING} else ${videos.status} end`,
+            lastError: sql`case when ${isChanged} then null else ${videos.lastError} end`,
+            unfinishedAttempts: sql`case when ${isChanged} then 0 else ${videos.unfinishedAttempts} end`,
+            foundAt: sql`now()`,
+            missingSince: null,
+          },
+        })
+        .returning(),
+    )
   }
 }

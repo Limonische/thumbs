@@ -22,6 +22,13 @@
       "when": 1797966082695,
       "tag": "0002_add-thumbnail-location",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797973627724,
+      "tag": "0003_track-only-changes",
+      "breakpoints": true
     }
   ]
 }

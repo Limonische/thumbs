@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import AttemptRepository from '#src/modules/catalog/Attempt.repository'
@@ -81,7 +81,7 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
 
       it('accepts an empty list', async () => {
         expect(await videoRepository.record([])).toEqual([])
-        await expect(videoRepository.touch([])).resolves.toBeUndefined()
+        expect(await videoRepository.touch([])).toEqual([])
         await expect(videoRepository.markPending([])).resolves.toBeUndefined()
       })
 
@@ -93,6 +93,43 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
         await complete(await recordOne())
 
         expect(await recordOne()).toMatchObject({ status: VideoStatus.DONE, thumbnailKey: 'a.mp4.jpg' })
+      })
+
+      it('writes nothing when no video changed', async () => {
+        const listRowVersions = async () => {
+          const { rows } = (await connection.database.execute(
+            sql`select path, xmin::text as writer, ctid::text as position from videos order by path`,
+          )) as { rows: { path: string; writer: string; position: string }[] }
+
+          return rows
+        }
+
+        await videoRepository.record([file, { ...file, path: 'b.mp4' }])
+
+        const [first, second] = await listRowVersions()
+
+        await videoRepository.record([file, { ...file, path: 'b.mp4', size: 101 }])
+
+        const [firstAfter, secondAfter] = await listRowVersions()
+
+        expect(firstAfter).toEqual(first)
+        expect(secondAfter).not.toEqual(second)
+      })
+
+      it('returns changed, unchanged and new videos', async () => {
+        await videoRepository.record([file, { ...file, path: 'b.mp4' }])
+
+        const records = await videoRepository.record([
+          file,
+          { ...file, path: 'b.mp4', size: 101 },
+          { ...file, path: 'c.mp4' },
+        ])
+
+        expect(records.map(({ path, size }) => [path, size]).sort()).toEqual([
+          ['a.mp4', 100],
+          ['b.mp4', 101],
+          ['c.mp4', 100],
+        ])
       })
 
       it.each([
@@ -118,9 +155,9 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
 
         const seenBefore = await startNextScan()
 
-        await recordOne()
+        const seenIds = [(await recordOne()).id]
 
-        expect(await videoRepository.markMissing({ seenBefore, unreadablePaths: [] })).toBe(1)
+        expect(await videoRepository.markMissing({ seenIds, seenBefore, unreadablePaths: [] })).toBe(1)
 
         const { missingSince } = await find('b.mp4')
 
@@ -128,13 +165,24 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
         expect((await find()).missingSince).toBeNull()
 
         await sleep(5)
-        expect(await videoRepository.markMissing({ seenBefore, unreadablePaths: [] })).toBe(0)
+        expect(await videoRepository.markMissing({ seenIds, seenBefore, unreadablePaths: [] })).toBe(0)
         expect((await find('b.mp4')).missingSince).toEqual(missingSince)
+      })
+
+      it('does not mark a video missing that another scan has just found', async () => {
+        await recordOne()
+
+        const seenBefore = await startNextScan()
+
+        await recordOne({ path: 'b.mp4' })
+
+        expect(await videoRepository.markMissing({ seenIds: [], seenBefore, unreadablePaths: [] })).toBe(1)
+        expect((await find('b.mp4')).missingSince).toBeNull()
       })
 
       it('clears the missing mark when a video is seen again', async () => {
         await videoRepository.record([file, { ...file, path: 'b.mp4' }])
-        await videoRepository.markMissing({ seenBefore: await startNextScan(), unreadablePaths: [] })
+        await videoRepository.markMissing({ seenIds: [], seenBefore: await startNextScan(), unreadablePaths: [] })
 
         await recordOne()
         await videoRepository.touch(['b.mp4'])
@@ -148,6 +196,7 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
 
         await videoRepository.record(paths.map(path => ({ ...file, path })))
         await videoRepository.markMissing({
+          seenIds: [],
           seenBefore: await startNextScan(),
           unreadablePaths: ['trips', '100%_done', 'single.mp4'],
         })
@@ -162,13 +211,8 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
 
         const before = await find()
 
-        await sleep(5)
-        await videoRepository.touch(['a.mp4'])
-
-        const after = await find()
-
-        expect(after.lastSeenAt.getTime()).toBeGreaterThan(before.lastSeenAt.getTime())
-        expect(after).toEqual({ ...before, lastSeenAt: after.lastSeenAt })
+        expect(await videoRepository.touch(['a.mp4', 'unknown.mp4'])).toEqual([before.id])
+        expect(await find()).toEqual(before)
       })
 
       it('marks videos pending by ID', async () => {

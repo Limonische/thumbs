@@ -146,6 +146,20 @@ describe('ScanService', () => {
     expect(await listMissing()).toEqual(['b.mp4'])
   })
 
+  it('remembers what it has seen across batches', async () => {
+    for (let index = 0; index < 1_201; index++) fileSystem.addFile(`/videos/${index}.mp4`)
+
+    await scan()
+    await setStatus(VideoStatus.DONE)
+
+    expect(await scan()).toEqual({ found: 1_201, queued: 0, missing: 0, unreadablePaths: [] })
+
+    fileSystem.removeFile('/videos/0.mp4')
+
+    expect(await scan()).toMatchObject({ found: 1_200, missing: 1 })
+    expect(await listMissing()).toEqual(['0.mp4'])
+  })
+
   it('marks nothing missing when aborted or when the source is unreadable', async () => {
     fileSystem.addFile('/videos/a.mp4')
     fileSystem.addFile('/videos/b.mp4')

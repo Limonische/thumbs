@@ -30,10 +30,10 @@ export const videos = pgTable(
     thumbnailLocation: text(),
     lastError: text(),
     unfinishedAttempts: integer().notNull().default(0),
-    lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    foundAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     missingSince: timestamp({ withTimezone: true }),
   },
-  table => [index().on(table.status), index().on(table.lastSeenAt), index().on(table.missingSince)],
+  table => [index().on(table.status), index().on(table.missingSince)],
 )
 
 export const attempts = pgTable(

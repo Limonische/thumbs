@@ -50,46 +50,63 @@ export default class ScanService {
       },
     })
 
-    let batch: ScannedVideo[] = []
+    const seenIds: number[] = []
 
-    for await (const video of scannedVideos) {
-      summary.found++
-      batch.push(video)
+    for await (const batch of this.createBatches(scannedVideos)) {
+      const { ids, queued } = await this.processBatch(batch, options)
 
-      if (batch.length < this.options.batchSize) continue
-
-      summary.queued += await this.processBatch(batch, options)
-      batch = []
+      seenIds.push(...ids)
+      summary.found += batch.length
+      summary.queued += queued
     }
-
-    summary.queued += await this.processBatch(batch, options)
 
     options.signal.throwIfAborted()
 
-    summary.missing = await videos.markMissing({ seenBefore: startedAt, unreadablePaths: summary.unreadablePaths })
+    summary.missing = await videos.markMissing({
+      seenIds,
+      seenBefore: startedAt,
+      unreadablePaths: summary.unreadablePaths,
+    })
 
     return summary
   }
 
+  private async *createBatches(scannedVideos: AsyncIterable<ScannedVideo>) {
+    let batch: ScannedVideo[] = []
+
+    for await (const video of scannedVideos) {
+      batch.push(video)
+
+      if (batch.length < this.options.batchSize) continue
+
+      yield batch
+      batch = []
+    }
+
+    if (batch.length) yield batch
+  }
+
   private async processBatch(batch: ScannedVideo[], { verify, signal }: ScanOptions) {
-    const { videos, producer } = this.dependencies
-
-    await videos.touch(batch.filter(({ isSettling }) => isSettling).map(({ path }) => path))
-
+    const { videos } = this.dependencies
+    const settlingIds = await videos.touch(batch.filter(({ isSettling }) => isSettling).map(({ path }) => path))
     const records = await videos.record(batch.filter(({ isSettling }) => !isSettling))
     const pending = records.filter(({ status }) => status === VideoStatus.PENDING)
 
     if (verify) pending.push(...(await this.resetVideosWithoutThumbnail(records)))
 
-    if (!pending.length) return 0
+    await this.enqueue(pending, signal)
+
+    return { ids: [...settlingIds, ...records.map(({ id }) => id)], queued: pending.length }
+  }
+
+  private async enqueue(pending: VideoRecord[], signal: AbortSignal) {
+    if (!pending.length) return
 
     await this.waitForCapacity(signal)
 
     const jobs = pending.map(({ id, path, size, modifiedAt }) => ({ videoId: id, path, size, modifiedAt }))
 
-    await abortable(producer.enqueue(jobs), signal)
-
-    return pending.length
+    await abortable(this.dependencies.producer.enqueue(jobs), signal)
   }
 
   private async resetVideosWithoutThumbnail(records: VideoRecord[]) {

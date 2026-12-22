@@ -174,7 +174,7 @@ export default interface JobConsumerInterface {
 | `thumbnailLocation`  | The storage that holds the thumbnail, set when done         |
 | `lastError`          | Set when failed                                             |
 | `unfinishedAttempts` | Attempts in a row that started and never recorded a result  |
-| `lastSeenAt`         | Updated by every scan that finds the file                   |
+| `foundAt`            | When a scan found this version, or found the file again     |
 | `missingSince`       | Set when a complete scan no longer finds it                 |
 
 **`sources`**
@@ -195,7 +195,7 @@ export default interface JobConsumerInterface {
 | `result`                  | `succeeded`, `failed`, `timed-out`, `superseded`, `interrupted` by a shutdown, or empty if the worker died |
 | `errorOutput`             | Last 4 KB of stderr, also after a timeout. The error message if there is none                              |
 
-IDs are 64-bit, because the upsert in every scan uses up one ID per known video.
+IDs are 64-bit, because an upsert uses up an ID even when it only updates a known video.
 
 Postgres serves the distributed setup. `thumbs run` uses PGlite, which is Postgres embedded in the process, stored in `DATA_DIR`. Both use one schema and one set of migrations. PGlite allows one process at a time, so commands take a lock and fail with a clear message if another one is running. Setting `DATABASE_URL` makes every command use Postgres.
 
@@ -209,10 +209,13 @@ The lock is a folder, because renaming one into place is atomic on every file sy
 2. Keep files with a known video extension, compared without case. The list is configurable. Skip names starting with `._`, which macOS writes next to files on some external drives.
 3. Record files in batches of 500:
    - new, or size or modified time changed: `pending`, with `lastError` and `unfinishedAttempts` reset
-   - unchanged: update `lastSeenAt` and clear `missingSince`
+   - missing until now: clear `missingSince`
+   - unchanged: write nothing
 4. Queue every `pending` video in the batch. Videos marked `done` or `failed` are skipped.
 5. If more than 10,000 jobs are waiting, pause until the backlog shrinks. This protects Redis memory.
-6. After a complete walk, set `missingSince` on videos that were not seen.
+6. After a complete walk, set `missingSince` on videos that were not seen. The scan remembers the IDs of those it saw, and skips videos that another scan has found since this one started.
+
+Unchanged videos are only read, because most scans find nothing new. Updating a timestamp for each of 100,000 videos wrote 66 MB per scan, which is 95 GB a day at the default interval. The embedded database also grew with every scan, since PGlite has no autovacuum.
 
 An unreadable subfolder is logged and skipped, and nothing beneath it is marked missing. The same goes for a video whose name is not valid UTF-8, which Linux allows: Node cannot pass such a name to ffmpeg, and Postgres cannot store it. A folder that takes longer than 30 seconds to answer counts as unreadable. Files with a modified time in the future are processed normally. An unreadable source folder stops the scan. A scan that crashes marks nothing missing.
 
