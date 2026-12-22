@@ -120,12 +120,12 @@ export default class ThumbnailProcessor {
   private async createThumbnail(job: ThumbnailJob, signal: AbortSignal): Promise<AttemptOutcome> {
     const { outages, storage } = this.dependencies
 
-    if (!(await this.isCurrent(job, signal))) return { result: AttemptResult.SUPERSEDED }
-
     const thumbnail = await outages.run(() => this.generate(job, signal), signal)
 
+    if (!thumbnail) return { result: AttemptResult.SUPERSEDED }
+
     try {
-      if (!(await this.isCurrent(job, signal))) return { result: AttemptResult.SUPERSEDED }
+      if (!(await outages.run(() => this.isCurrent(job), signal))) return { result: AttemptResult.SUPERSEDED }
 
       const thumbnailKey = createThumbnailKey(job.path)
 
@@ -140,6 +140,8 @@ export default class ThumbnailProcessor {
   private async generate(job: ThumbnailJob, signal: AbortSignal) {
     const { generator, source } = this.dependencies
 
+    if (!(await this.isCurrent(job))) return null
+
     try {
       return await generator.generate(this.getVideoPath(job), signal)
     } catch (error) {
@@ -149,8 +151,8 @@ export default class ThumbnailProcessor {
     }
   }
 
-  private async isCurrent(job: ThumbnailJob, signal: AbortSignal) {
-    const info = await this.dependencies.outages.run(() => this.readInfo(job), signal)
+  private async isCurrent(job: ThumbnailJob) {
+    const info = await this.readInfo(job)
 
     return info?.size === job.size && info.modifiedAt === job.modifiedAt
   }

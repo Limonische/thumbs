@@ -268,19 +268,24 @@ describe('ThumbnailProcessor', () => {
     expect(await findVideo()).toMatchObject({ status: VideoStatus.DONE })
   })
 
-  it('waits for a drive that disconnects while ffmpeg runs', async () => {
+  it('waits for a drive that disconnects while ffmpeg runs, without starting ffmpeg until it is back', async () => {
     const job = await addVideo()
 
     starter.behaviour = process => {
       fileSystem.disconnect()
-      setTimeout(() => {
-        starter.behaviour = succeed
-        fileSystem.reconnect()
-      }, 30)
       process.exit(1, 'No such file or directory')
     }
-    await createProcessor().process(job, createContext())
 
+    const processing = createProcessor().process(job, createContext())
+
+    await expect.poll(() => fileSystem.listedPaths.length).toBeGreaterThanOrEqual(3)
+    expect(starter.videoPaths).toHaveLength(1)
+
+    starter.behaviour = succeed
+    fileSystem.reconnect()
+    await processing
+
+    expect(starter.videoPaths).toHaveLength(2)
     expect(await listResults()).toEqual([AttemptResult.SUCCEEDED])
     expect(await findVideo()).toMatchObject({ status: VideoStatus.DONE })
   })
