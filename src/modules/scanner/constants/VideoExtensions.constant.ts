@@ -1,0 +1,15 @@
+export const VIDEO_EXTENSIONS = [
+  'mp4',
+  'mov',
+  'mkv',
+  'avi',
+  'webm',
+  'm4v',
+  'mpg',
+  'mpeg',
+  'wmv',
+  'flv',
+  'ts',
+  'm2ts',
+  '3gp',
+]

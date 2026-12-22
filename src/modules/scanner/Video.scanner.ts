@@ -1,0 +1,87 @@
+import { extname, relative } from 'node:path/posix'
+
+import type FileSystemInterface from '#src/modules/file-system/interfaces/FileSystem.interface'
+import type { DirectoryEntry } from '#src/modules/file-system/types/DirectoryEntry.type'
+import type { FileInfo } from '#src/modules/file-system/types/FileInfo.type'
+import SourceUnreadableException from '#src/modules/scanner/exceptions/SourceUnreadable.exception'
+import type { ScannedVideo } from '#src/modules/scanner/types/ScannedVideo.type'
+
+export type VideoScannerOptions = {
+  extensions: string[]
+  excludedPaths: string[]
+  settleMs: number
+}
+
+export type UnreadableHandler = (path: string, error: unknown) => void
+
+export default class VideoScanner {
+  private readonly extensions: Set<string>
+  private readonly excludedPaths: Set<string>
+
+  constructor(
+    private readonly fileSystem: FileSystemInterface,
+    private readonly options: VideoScannerOptions,
+  ) {
+    this.extensions = new Set(options.extensions.map(extension => `.${extension.toLowerCase()}`))
+    this.excludedPaths = new Set(options.excludedPaths)
+  }
+
+  public async *walk(sourceDir: string, onUnreadable: UnreadableHandler): AsyncGenerator<ScannedVideo> {
+    const folders = [sourceDir]
+
+    for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
+      const subfolders: string[] = []
+
+      try {
+        for await (const entry of this.fileSystem.listDirectory(folder)) {
+          if (this.isFolderToWalk(entry)) subfolders.push(entry.path)
+
+          if (!this.isVideo(entry)) continue
+
+          const info = await this.readInfo(entry.path, sourceDir, onUnreadable)
+
+          if (info) yield this.createVideo(info, sourceDir)
+        }
+      } catch (error) {
+        if (folder === sourceDir) throw new SourceUnreadableException(sourceDir, error)
+
+        onUnreadable(relative(sourceDir, folder), error)
+      }
+
+      folders.push(...subfolders.reverse())
+    }
+  }
+
+  private isFolderToWalk({ kind, path }: DirectoryEntry) {
+    return kind === 'directory' && !this.excludedPaths.has(path)
+  }
+
+  private isVideo({ kind, name }: DirectoryEntry) {
+    return kind === 'file' && this.extensions.has(extname(name).toLowerCase())
+  }
+
+  private async readInfo(path: string, sourceDir: string, onUnreadable: UnreadableHandler) {
+    try {
+      return await this.fileSystem.getFileInfo(path)
+    } catch (error) {
+      onUnreadable(relative(sourceDir, path), error)
+
+      return null
+    }
+  }
+
+  private createVideo({ path, size, modifiedAt }: FileInfo, sourceDir: string): ScannedVideo {
+    return {
+      path: relative(sourceDir, path),
+      size,
+      modifiedAt,
+      isSettling: this.isSettling(modifiedAt),
+    }
+  }
+
+  private isSettling(modifiedAt: number) {
+    const age = Date.now() - modifiedAt
+
+    return age >= 0 && age < this.options.settleMs
+  }
+}
