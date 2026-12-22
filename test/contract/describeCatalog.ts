@@ -249,16 +249,6 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
 
         expect((await find()).status).toBe(VideoStatus.PENDING)
       })
-
-      it('records superseded jobs, and ignores them once the video is removed', async () => {
-        const job = createJob(await recordOne())
-
-        await attemptRepository.recordSuperseded(job)
-        expect(await connection.database.select().from(attempts)).toMatchObject([{ result: AttemptResult.SUPERSEDED }])
-
-        await connection.database.delete(videos)
-        await expect(attemptRepository.recordSuperseded(job)).resolves.toBeUndefined()
-      })
     })
 
     describe('SourceRepository', () => {

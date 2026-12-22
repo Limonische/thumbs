@@ -1,0 +1,82 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import InterruptedException from '#src/common/exceptions/Interrupted.exception'
+import OutageException from '#src/common/exceptions/Outage.exception'
+import UnavailableException from '#src/common/exceptions/Unavailable.exception'
+import OutageGuard from '#src/common/services/Outage.guard'
+import { silentLogger } from '#test/fakes/silentLogger'
+
+const { signal } = new AbortController()
+
+describe('OutageGuard', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const createGuard = (maxWaitMs = Infinity) =>
+    new OutageGuard({ maxWaitMs, initialDelayMs: 1_000, maxDelayMs: 30_000 }, silentLogger)
+
+  it('waits longer before each try, up to 30 seconds', async () => {
+    const times: number[] = []
+    const startedAt = Date.now()
+
+    void createGuard().run(() => {
+      times.push((Date.now() - startedAt) / 1_000)
+
+      return Promise.reject(new UnavailableException('storage is down'))
+    }, signal)
+
+    await vi.advanceTimersByTimeAsync(95_000)
+
+    expect(times).toEqual([0, 1, 3, 7, 15, 31, 61, 91])
+  })
+
+  it('returns the result once the outage is over', async () => {
+    const guard = createGuard()
+    const operation = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new UnavailableException('storage is down'))
+      .mockResolvedValue('stored')
+
+    const running = guard.run(operation, signal)
+
+    await vi.advanceTimersByTimeAsync(500)
+    expect(guard.isAvailable).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(500)
+    await expect(running).resolves.toBe('stored')
+    expect(guard.isAvailable).toBe(true)
+  })
+
+  it('passes other errors straight through', async () => {
+    const operation = vi.fn(() => Promise.reject(new Error('corrupt')))
+
+    await expect(createGuard().run(operation, signal)).rejects.toThrow('corrupt')
+    expect(operation).toHaveBeenCalledOnce()
+  })
+
+  it('gives up after the maximum wait', async () => {
+    const cause = new UnavailableException('storage is down')
+    const guard = createGuard(60_000)
+    const running = guard.run(() => Promise.reject(cause), signal)
+
+    running.catch(() => undefined)
+    await vi.advanceTimersByTimeAsync(61_000)
+
+    await expect(running).rejects.toThrow(OutageException)
+    await expect(running).rejects.toMatchObject({ message: 'storage is down', cause })
+    expect(guard.isAvailable).toBe(true)
+  })
+
+  it('stops waiting when interrupted, but always tries once', async () => {
+    const operation = vi.fn(() => Promise.reject(new UnavailableException('storage is down')))
+
+    await expect(createGuard().run(operation, AbortSignal.abort())).rejects.toThrow(InterruptedException)
+    expect(operation).toHaveBeenCalledOnce()
+    await expect(createGuard().run(() => Promise.resolve('stored'), AbortSignal.abort())).resolves.toBe('stored')
+  })
+})

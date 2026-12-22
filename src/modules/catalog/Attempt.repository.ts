@@ -1,6 +1,5 @@
 import { eq, sql } from 'drizzle-orm'
 
-import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
 import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
 import type { AttemptOutcome, StartedAttempt } from '#src/modules/catalog/types/Attempt.type'
 import { matchesJob } from '#src/modules/catalog/utils/matchesJob'
@@ -43,22 +42,6 @@ export default class AttemptRepository {
         .update(videos)
         .set({ unfinishedAttempts: 0, ...this.createVideoChanges(video) })
         .where(matchesJob(job))
-    })
-  }
-
-  public async recordSuperseded({ videoId, size, modifiedAt }: ThumbnailJob) {
-    await this.database.transaction(async transaction => {
-      const [video] = await transaction
-        .select({ id: videos.id })
-        .from(videos)
-        .where(eq(videos.id, videoId))
-        .for('key share')
-
-      if (!video) return
-
-      await transaction
-        .insert(attempts)
-        .values({ videoId, size, modifiedAt, durationMs: 0, result: AttemptResult.SUPERSEDED })
     })
   }
 

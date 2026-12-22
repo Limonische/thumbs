@@ -1,7 +1,6 @@
-import { setTimeout as sleep } from 'node:timers/promises'
-
 import type { Logger } from 'pino'
 
+import { delay } from '#src/common/utils/delay'
 import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
 import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
 import type VideoRepository from '#src/modules/catalog/Video.repository'
@@ -109,7 +108,7 @@ export default class ScanService {
     const { producer } = this.dependencies
 
     while ((await producer.countWaiting()) > this.options.maxWaiting) {
-      await sleep(this.options.pollMs, undefined, { signal })
+      await delay(this.options.pollMs, signal)
     }
 
     signal.throwIfAborted()

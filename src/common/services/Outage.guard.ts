@@ -1,0 +1,73 @@
+import type { Logger } from 'pino'
+
+import OutageException from '#src/common/exceptions/Outage.exception'
+import UnavailableException from '#src/common/exceptions/Unavailable.exception'
+import { delay } from '#src/common/utils/delay'
+
+export type OutageGuardOptions = {
+  maxWaitMs: number
+  initialDelayMs: number
+  maxDelayMs: number
+}
+
+export default class OutageGuard {
+  private waitingCount = 0
+
+  constructor(
+    private readonly options: OutageGuardOptions,
+    private readonly logger: Logger,
+  ) {}
+
+  public get isAvailable() {
+    return !this.waitingCount
+  }
+
+  public async run<T>(operation: () => Promise<T>, signal: AbortSignal) {
+    try {
+      return await operation()
+    } catch (error) {
+      if (!(error instanceof UnavailableException)) throw error
+
+      return await this.waitForRecovery(operation, error, signal)
+    }
+  }
+
+  private async waitForRecovery<T>(operation: () => Promise<T>, firstError: UnavailableException, signal: AbortSignal) {
+    const deadline = Date.now() + this.options.maxWaitMs
+
+    if (this.isAvailable) this.logger.warn({ error: firstError }, 'Waiting for an outage to end')
+
+    this.waitingCount++
+
+    try {
+      return await this.retryUntil(deadline, operation, firstError, signal)
+    } finally {
+      this.waitingCount--
+
+      if (this.isAvailable) this.logger.info('No longer waiting for an outage')
+    }
+  }
+
+  private async retryUntil<T>(
+    deadline: number,
+    operation: () => Promise<T>,
+    firstError: UnavailableException,
+    signal: AbortSignal,
+  ) {
+    let error = firstError
+
+    for (let delayMs = this.options.initialDelayMs; ; delayMs = Math.min(delayMs * 2, this.options.maxDelayMs)) {
+      if (Date.now() >= deadline) throw new OutageException(error)
+
+      await delay(delayMs, signal)
+
+      try {
+        return await operation()
+      } catch (nextError) {
+        if (!(nextError instanceof UnavailableException)) throw nextError
+
+        error = nextError
+      }
+    }
+  }
+}
