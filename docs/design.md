@@ -91,7 +91,7 @@ All commands read the same settings from flags, environment variables or a `.env
 | `DATABASE_URL`, `REDIS_URL` | None, required by `scan` and `worker`     |
 | `FFMPEG_PATH`               | `ffmpeg` on the `PATH`                    |
 
-`.env.example` lists the rest: concurrency, timeouts, scan interval, shutdown time and metrics port.
+`.env.example` lists the rest: concurrency, timeouts, scan interval, shutdown time and metrics port. Timeouts and intervals are limited to 24 days, because Node's timers fire at once when given more.
 
 Commands check what they need at startup. A missing ffmpeg stops the command instead of failing every video, and an unreachable service is reported in one line. `status`, `retry-failed` and `prune` refuse to create a missing embedded database, since that would report zero videos when started from the wrong folder.
 

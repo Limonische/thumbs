@@ -7,10 +7,13 @@ import ConfigurationException from '#src/common/exceptions/Configuration.excepti
 import { VIDEO_EXTENSIONS } from '#src/common/constants/VideoExtensions.constant'
 
 const MAX_CONCURRENCY = 32
+const MAX_TIMER_SECONDS = 2_147_483
 
 const defaultConcurrency = Math.min(MAX_CONCURRENCY, Math.max(1, Math.floor(availableParallelism() / 2)))
 
 const path = z.string().transform(value => resolve(value))
+
+const timerSeconds = z.coerce.number().max(MAX_TIMER_SECONDS, `must be at most ${MAX_TIMER_SECONDS} (24 days)`)
 
 const settingsSchema = z.object({
   SOURCE_DIR: path.optional(),
@@ -30,12 +33,12 @@ const settingsSchema = z.object({
   REDIS_URL: z.url().optional(),
   FFMPEG_PATH: z.string().default('ffmpeg'),
   CONCURRENCY: z.coerce.number().int().min(1).max(MAX_CONCURRENCY).default(defaultConcurrency),
-  TIMEOUT_SECONDS: z.coerce.number().positive().default(120),
-  INTERVAL_SECONDS: z.coerce.number().positive().default(60),
+  TIMEOUT_SECONDS: timerSeconds.positive().default(120),
+  INTERVAL_SECONDS: timerSeconds.positive().default(60),
   SETTLE_SECONDS: z.coerce.number().min(0).optional(),
   MAX_OUTAGE_SECONDS: z.coerce.number().min(0).default(60),
-  SHUTDOWN_SECONDS: z.coerce.number().min(0).default(30),
-  JOB_LOCK_SECONDS: z.coerce.number().positive().default(30),
+  SHUTDOWN_SECONDS: timerSeconds.min(0).default(30),
+  JOB_LOCK_SECONDS: timerSeconds.positive().default(30),
   METRICS_PORT: z.coerce.number().int().min(0).max(65_535).default(9_464),
   VIDEO_EXTENSIONS: z
     .string()

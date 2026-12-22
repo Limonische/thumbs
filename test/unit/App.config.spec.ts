@@ -75,11 +75,19 @@ describe('loadConfig', () => {
     ['CONCURRENCY', '33'],
     ['CONCURRENCY', 'many'],
     ['TIMEOUT_SECONDS', '-1'],
+    ['TIMEOUT_SECONDS', '2147484'],
+    ['INTERVAL_SECONDS', '2147484'],
+    ['SHUTDOWN_SECONDS', '2147484'],
+    ['JOB_LOCK_SECONDS', '2147484'],
     ['STORAGE_DRIVER', 'ftp'],
     ['LOG_LEVEL', 'loud'],
   ])('rejects %s=%s and names the setting', (name, value) => {
     expect(() => loadConfig({}, { [name]: value })).toThrow(ConfigurationException)
     expect(() => loadConfig({}, { [name]: value })).toThrow(name)
+  })
+
+  it('accepts the longest duration that a timer can measure', () => {
+    expect(loadConfig({ TIMEOUT_SECONDS: '2147483' }, {}).timeoutMs).toBeLessThan(2 ** 31)
   })
 
   it('requires a source folder where one is needed', () => {
