@@ -1,3 +1,5 @@
+import { availableParallelism } from 'node:os'
+
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
@@ -12,6 +14,7 @@ export default defineConfig({
           globalSetup: ['test/integration/buildProject.ts'],
           hookTimeout: 60_000,
           testTimeout: 60_000,
+          maxConcurrency: Math.min(availableParallelism(), 5),
         },
       },
     ],

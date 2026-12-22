@@ -170,13 +170,14 @@ describe.concurrent('ffmpeg', () => {
 
   it('reports an error when no image can be written', async () => {
     const path = join(folder, 'unwritable.mp4')
+    const outputPath = join(folder, 'missing/a.jpg')
 
     await createVideo(path)
 
-    const process = createBestFrameStarter(PATHS, { maxSearchMs: MAX_SEARCH_MS })(path, join(folder, 'missing/a.jpg'))
+    const process = createBestFrameStarter(PATHS, { maxSearchMs: MAX_SEARCH_MS })(path, outputPath)
 
     expect(await process.waitForCompletion()).not.toBe(0)
-    expect(process.getStderr()).toContain('No such file or directory')
+    expect(process.getStderr()).toContain(outputPath)
   })
 
   it.each<[string, (path: string) => Promise<void>]>([

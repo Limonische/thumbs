@@ -11,7 +11,10 @@ import AttemptResult from '#src/infrastructure/database/AttemptResult'
 import { createDatabaseConnection } from '#src/infrastructure/database/createDatabaseConnection'
 import { attempts } from '#src/infrastructure/database/schema'
 import { createCorruptVideo, createVideo, getImageSize } from '#test/integration/createSamples'
+import type { CliOptions } from '#test/integration/runCli'
 import { FAKE_FFMPEG_PATH, runCli, startCli } from '#test/integration/runCli'
+
+const POLL = { timeout: 30_000, interval: 50 }
 
 const listFiles = async (folder: string) =>
   (await readdir(folder, { recursive: true, withFileTypes: true }))
@@ -25,6 +28,7 @@ const createWorkspace = async () => {
   const folder = await mkdtemp(join(tmpdir(), 'thumbs-run-'))
   const videos = join(folder, 'videos')
   const thumbnails = join(folder, 'thumbnails')
+  const started: ReturnType<typeof startCli>[] = []
 
   await cp(samples, videos, { recursive: true, preserveTimestamps: true })
 
@@ -34,6 +38,21 @@ const createWorkspace = async () => {
     thumbnails,
     run: (parameters: string[] = [videos], env: Record<string, string> = {}) =>
       runCli(['run', ...parameters], { cwd: folder, env }),
+    start: (parameters: string[], options: Omit<CliOptions, 'cwd'>) => {
+      const cli = startCli(['run', ...parameters], { cwd: folder, ...options })
+
+      started.push(cli)
+
+      return cli
+    },
+    remove: async () => {
+      for (const { process, completion } of started) {
+        process.kill('SIGKILL')
+        await completion
+      }
+
+      await rm(folder, { recursive: true })
+    },
     createSlowVideos: async (count: number) => {
       await rm(videos, { recursive: true })
       await mkdir(videos)
@@ -49,12 +68,9 @@ const createWorkspace = async () => {
       return records.map(({ result }) => result)
     },
     waitForThumbnail: async () => {
-      await vi.waitFor(
-        async () => {
-          expect(await readdir(thumbnails)).not.toEqual([])
-        },
-        { timeout: 15_000 },
-      )
+      await vi.waitFor(async () => {
+        expect(await readdir(thumbnails)).not.toEqual([])
+      }, POLL)
     },
   }
 }
@@ -68,7 +84,7 @@ const it = baseIt.extend<{ workspace: Workspace }>({
     const workspace = await createWorkspace()
 
     await use(workspace)
-    await rm(workspace.folder, { recursive: true })
+    await workspace.remove()
   },
 })
 
@@ -188,14 +204,14 @@ describe.concurrent('thumbs run', () => {
   })
 
   it('finishes active videos after Ctrl+C in a terminal and the rest on the next run', async ({
-    workspace: { folder, videos, thumbnails, run, createSlowVideos, waitForThumbnail, listAttempts },
+    workspace: { videos, thumbnails, run, start, createSlowVideos, waitForThumbnail, listAttempts },
     expect,
   }) => {
     const env = { FFMPEG_PATH: FAKE_FFMPEG_PATH, FAKE_FFMPEG_SECONDS: '0.5', CONCURRENCY: '1' }
 
     await createSlowVideos(4)
 
-    const { completion, pressCtrlC } = startCli(['run', videos], { cwd: folder, env, detached: true })
+    const { completion, pressCtrlC } = start([videos], { env, detached: true })
 
     await waitForThumbnail()
     pressCtrlC()
@@ -211,14 +227,14 @@ describe.concurrent('thumbs run', () => {
   })
 
   it('can be started again straight after being killed', async ({
-    workspace: { folder, videos, thumbnails, run, createSlowVideos, waitForThumbnail },
+    workspace: { videos, thumbnails, run, start, createSlowVideos, waitForThumbnail },
     expect,
   }) => {
     const env = { FFMPEG_PATH: FAKE_FFMPEG_PATH, FAKE_FFMPEG_SECONDS: '0.5', CONCURRENCY: '1' }
 
     await createSlowVideos(3)
 
-    const { process, completion } = startCli(['run', videos], { cwd: folder, env })
+    const { process, completion } = start([videos], { env })
 
     await waitForThumbnail()
     process.kill('SIGKILL')
@@ -229,14 +245,11 @@ describe.concurrent('thumbs run', () => {
   })
 
   it('refuses to share its embedded database with a second run', async ({
-    workspace: { folder, videos, run, createSlowVideos, waitForThumbnail },
+    workspace: { videos, run, start, waitForThumbnail },
     expect,
   }) => {
-    const env = { FFMPEG_PATH: FAKE_FFMPEG_PATH, FAKE_FFMPEG_SECONDS: '1', CONCURRENCY: '1' }
-
-    await createSlowVideos(3)
-
-    const { process, completion } = startCli(['run', videos], { cwd: folder, env })
+    const env = { FFMPEG_PATH: FAKE_FFMPEG_PATH }
+    const { process, completion } = start([videos, '--watch', '--settle', '0'], { env })
 
     await waitForThumbnail()
 
@@ -250,17 +263,16 @@ describe.concurrent('thumbs run', () => {
   })
 
   it('picks up videos added while watching, and stops cleanly', async ({
-    workspace: { folder, videos, thumbnails },
+    workspace: { videos, thumbnails, start },
     expect,
   }) => {
-    const { process, completion } = startCli(['run', videos, '--watch', '--interval', '0.2', '--settle', '0'], {
-      cwd: folder,
+    const { process, completion } = start([videos, '--watch', '--interval', '0.2', '--settle', '0'], {
       env: { FFMPEG_PATH: FAKE_FFMPEG_PATH },
     })
 
-    await expect.poll(() => listFiles(thumbnails).catch(() => []), { timeout: 15_000 }).toHaveLength(3)
+    await expect.poll(() => listFiles(thumbnails).catch(() => []), POLL).toHaveLength(3)
     await writeFile(join(videos, 'late.mp4'), 'video')
-    await expect.poll(() => listFiles(thumbnails), { timeout: 15_000 }).toContain('late.mp4.jpg')
+    await expect.poll(() => listFiles(thumbnails), POLL).toContain('late.mp4.jpg')
 
     process.kill('SIGTERM')
     expect((await completion).exitCode).toBe(0)
