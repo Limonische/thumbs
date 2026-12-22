@@ -5,7 +5,7 @@ import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constan
 import type { VideoFailure } from '#src/modules/catalog/types/VideoFailure.type'
 import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
 import { matchesJob } from '#src/modules/catalog/utils/matchesJob'
-import type { Database } from '#src/modules/database/createDatabase'
+import DatabaseRepository from '#src/modules/database/Database.repository'
 import { attempts, videos } from '#src/modules/database/Database.schema'
 import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
 import type { VideoFile } from '#src/modules/scanner/types/ScannedVideo.type'
@@ -15,11 +15,11 @@ export type MarkMissingOptions = {
   unreadablePaths: string[]
 }
 
-export default class VideoRepository {
-  constructor(private readonly database: Database) {}
-
+export default class VideoRepository extends DatabaseRepository {
   public async currentTime() {
-    const { rows } = (await this.database.execute(sql`select extract(epoch from now()) * 1000 as time`)) as {
+    const { rows } = (await this.query(database =>
+      database.execute(sql`select extract(epoch from now()) * 1000 as time`),
+    )) as {
       rows: { time: string }[]
     }
 
@@ -31,31 +31,35 @@ export default class VideoRepository {
 
     const isChanged = sql`(${videos.size}, ${videos.modifiedAt}) is distinct from (excluded."size", excluded."modifiedAt")`
 
-    return await this.database
-      .insert(videos)
-      .values(files.map(({ path, size, modifiedAt }) => ({ path, size, modifiedAt })))
-      .onConflictDoUpdate({
-        target: videos.path,
-        set: {
-          size: sql`excluded."size"`,
-          modifiedAt: sql`excluded."modifiedAt"`,
-          status: sql`case when ${isChanged} then ${VideoStatus.PENDING} else ${videos.status} end`,
-          lastError: sql`case when ${isChanged} then null else ${videos.lastError} end`,
-          unfinishedAttempts: sql`case when ${isChanged} then 0 else ${videos.unfinishedAttempts} end`,
-          lastSeenAt: sql`now()`,
-          missingSince: null,
-        },
-      })
-      .returning()
+    return await this.query(database =>
+      database
+        .insert(videos)
+        .values(files.map(({ path, size, modifiedAt }) => ({ path, size, modifiedAt })))
+        .onConflictDoUpdate({
+          target: videos.path,
+          set: {
+            size: sql`excluded."size"`,
+            modifiedAt: sql`excluded."modifiedAt"`,
+            status: sql`case when ${isChanged} then ${VideoStatus.PENDING} else ${videos.status} end`,
+            lastError: sql`case when ${isChanged} then null else ${videos.lastError} end`,
+            unfinishedAttempts: sql`case when ${isChanged} then 0 else ${videos.unfinishedAttempts} end`,
+            lastSeenAt: sql`now()`,
+            missingSince: null,
+          },
+        })
+        .returning(),
+    )
   }
 
   public async touch(paths: string[]) {
     if (!paths.length) return
 
-    await this.database
-      .update(videos)
-      .set({ lastSeenAt: sql`now()`, missingSince: null })
-      .where(inArray(videos.path, paths))
+    await this.query(database =>
+      database
+        .update(videos)
+        .set({ lastSeenAt: sql`now()`, missingSince: null })
+        .where(inArray(videos.path, paths)),
+    )
   }
 
   public async markMissing({ seenBefore, unreadablePaths }: MarkMissingOptions) {
@@ -64,11 +68,13 @@ export default class VideoRepository {
       where ${videos.path} = unreadable.path or starts_with(${videos.path}, unreadable.path || '/')
     )`
 
-    const marked = await this.database
-      .update(videos)
-      .set({ missingSince: sql`now()` })
-      .where(and(lt(videos.lastSeenAt, seenBefore), isNull(videos.missingSince), sql`not ${isProtected}`))
-      .returning({ id: videos.id })
+    const marked = await this.query(database =>
+      database
+        .update(videos)
+        .set({ missingSince: sql`now()` })
+        .where(and(lt(videos.lastSeenAt, seenBefore), isNull(videos.missingSince), sql`not ${isProtected}`))
+        .returning({ id: videos.id }),
+    )
 
     return marked.length
   }
@@ -76,27 +82,29 @@ export default class VideoRepository {
   public async markPending(ids: number[]) {
     if (!ids.length) return
 
-    await this.database.update(videos).set({ status: VideoStatus.PENDING }).where(inArray(videos.id, ids))
+    await this.query(database =>
+      database.update(videos).set({ status: VideoStatus.PENDING }).where(inArray(videos.id, ids)),
+    )
   }
 
   public async getUnfinishedAttempts(job: ThumbnailJob) {
-    const [video] = await this.database
-      .select({ unfinishedAttempts: videos.unfinishedAttempts })
-      .from(videos)
-      .where(matchesJob(job))
+    const [video] = await this.query(database =>
+      database.select({ unfinishedAttempts: videos.unfinishedAttempts }).from(videos).where(matchesJob(job)),
+    )
 
     return video?.unfinishedAttempts ?? null
   }
 
   public async fail(job: ThumbnailJob, error: string) {
-    await this.database.update(videos).set({ status: VideoStatus.FAILED, lastError: error }).where(matchesJob(job))
+    await this.query(database =>
+      database.update(videos).set({ status: VideoStatus.FAILED, lastError: error }).where(matchesJob(job)),
+    )
   }
 
   public async countByStatus(): Promise<Record<VideoStatus, number>> {
-    const counts = await this.database
-      .select({ status: videos.status, count: count() })
-      .from(videos)
-      .groupBy(videos.status)
+    const counts = await this.query(database =>
+      database.select({ status: videos.status, count: count() }).from(videos).groupBy(videos.status),
+    )
 
     return {
       [VideoStatus.PENDING]: 0,
@@ -107,11 +115,13 @@ export default class VideoRepository {
   }
 
   public async retryFailed() {
-    const retried = await this.database
-      .update(videos)
-      .set({ status: VideoStatus.PENDING, lastError: null, unfinishedAttempts: 0 })
-      .where(eq(videos.status, VideoStatus.FAILED))
-      .returning({ id: videos.id })
+    const retried = await this.query(database =>
+      database
+        .update(videos)
+        .set({ status: VideoStatus.PENDING, lastError: null, unfinishedAttempts: 0 })
+        .where(eq(videos.status, VideoStatus.FAILED))
+        .returning({ id: videos.id }),
+    )
 
     return retried.length
   }
@@ -124,17 +134,19 @@ export default class VideoRepository {
       or(isNull(attempts.result), inArray(attempts.result, [AttemptResult.FAILED, AttemptResult.TIMED_OUT])),
     )
 
-    return await this.database
-      .select({
-        path: videos.path,
-        error: sql<string>`coalesce(${videos.lastError}, '')`,
-        attempts: count(attempts.id),
-      })
-      .from(videos)
-      .leftJoin(attempts, isCountedAttempt)
-      .where(eq(videos.status, VideoStatus.FAILED))
-      .groupBy(videos.id)
-      .orderBy(videos.path)
-      .limit(limit)
+    return await this.query(database =>
+      database
+        .select({
+          path: videos.path,
+          error: sql<string>`coalesce(${videos.lastError}, '')`,
+          attempts: count(attempts.id),
+        })
+        .from(videos)
+        .leftJoin(attempts, isCountedAttempt)
+        .where(eq(videos.status, VideoStatus.FAILED))
+        .groupBy(videos.id)
+        .orderBy(videos.path)
+        .limit(limit),
+    )
   }
 }

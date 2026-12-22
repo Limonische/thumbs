@@ -24,6 +24,8 @@ const settingsSchema = z.object({
   TIMEOUT_SECONDS: z.coerce.number().positive().default(120),
   INTERVAL_SECONDS: z.coerce.number().positive().default(60),
   SETTLE_SECONDS: z.coerce.number().min(0).optional(),
+  SHUTDOWN_SECONDS: z.coerce.number().min(0).default(30),
+  JOB_LOCK_SECONDS: z.coerce.number().positive().default(30),
   VIDEO_EXTENSIONS: z
     .string()
     .transform(value => value.split(',').map(extension => extension.trim().replace(/^\./, '').toLowerCase()))
@@ -46,6 +48,8 @@ const createConfig = (settings: z.output<typeof settingsSchema>) => ({
   timeoutMs: settings.TIMEOUT_SECONDS * 1_000,
   intervalMs: settings.INTERVAL_SECONDS * 1_000,
   settleMs: settings.SETTLE_SECONDS === undefined ? undefined : settings.SETTLE_SECONDS * 1_000,
+  shutdownMs: settings.SHUTDOWN_SECONDS * 1_000,
+  jobLockMs: settings.JOB_LOCK_SECONDS * 1_000,
   extensions: settings.VIDEO_EXTENSIONS,
   logLevel: settings.LOG_LEVEL,
 })
@@ -69,4 +73,19 @@ export const requireSourceDir = ({ sourceDir }: AppConfig) => {
   if (!sourceDir) throw new ConfigurationException('Give the source folder as an argument, or set SOURCE_DIR')
 
   return sourceDir
+}
+
+export const requireDatabaseUrl = ({ databaseUrl }: AppConfig) => {
+  if (!databaseUrl) throw new ConfigurationException('Set DATABASE_URL to a Postgres database')
+
+  return databaseUrl
+}
+
+export const requireRedisUrl = (config: AppConfig) => {
+  requireDatabaseUrl(config)
+
+  if (!config.redisUrl)
+    throw new ConfigurationException('Set REDIS_URL, or use "thumbs run", which works without Redis')
+
+  return config.redisUrl
 }

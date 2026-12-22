@@ -255,6 +255,25 @@ describe.concurrent('thumbs run', () => {
     expect(await readdir(folder)).toEqual(['videos'])
   })
 
+  it('exits with 130 when it is interrupted in the middle of a task', async () => {
+    const script = `
+      import { runCommand } from '#src/common/utils/runCommand'
+
+      await runCommand(async ({ signal }) => {
+        process.kill(process.pid, 'SIGINT')
+        await new Promise(resolve => setTimeout(resolve, 200))
+        signal.throwIfAborted()
+      })
+    `
+
+    await expect(
+      promisify(execFile)(process.execPath, ['--input-type=module', '--eval', script]),
+    ).rejects.toMatchObject({
+      code: 130,
+      stderr: '',
+    })
+  })
+
   it('ends even when a file system call is frozen', async ({ workspace: { folder } }) => {
     const pipe = join(folder, 'pipe')
 

@@ -1,5 +1,6 @@
 import type { Logger } from 'pino'
 
+import { abortable } from '#src/common/utils/abortable'
 import { delay } from '#src/common/utils/delay'
 import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
 import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
@@ -82,7 +83,10 @@ export default class ScanService {
     if (!pending.length) return 0
 
     await this.waitForCapacity(signal)
-    await producer.enqueue(pending.map(({ id, path, size, modifiedAt }) => ({ videoId: id, path, size, modifiedAt })))
+
+    const jobs = pending.map(({ id, path, size, modifiedAt }) => ({ videoId: id, path, size, modifiedAt }))
+
+    await abortable(producer.enqueue(jobs), signal)
 
     return pending.length
   }
@@ -107,7 +111,7 @@ export default class ScanService {
   private async waitForCapacity(signal: AbortSignal) {
     const { producer } = this.dependencies
 
-    while ((await producer.countWaiting()) > this.options.maxWaiting) {
+    while ((await abortable(producer.countWaiting(), signal)) > this.options.maxWaiting) {
       await delay(this.options.pollMs, signal)
     }
 

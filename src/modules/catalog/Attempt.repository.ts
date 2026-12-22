@@ -3,46 +3,48 @@ import { eq, sql } from 'drizzle-orm'
 import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
 import type { AttemptOutcome, StartedAttempt } from '#src/modules/catalog/types/Attempt.type'
 import { matchesJob } from '#src/modules/catalog/utils/matchesJob'
-import type { Database } from '#src/modules/database/createDatabase'
+import DatabaseRepository from '#src/modules/database/Database.repository'
 import { attempts, videos } from '#src/modules/database/Database.schema'
 import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
 
-export default class AttemptRepository {
-  constructor(private readonly database: Database) {}
-
+export default class AttemptRepository extends DatabaseRepository {
   public async start(job: ThumbnailJob): Promise<StartedAttempt | null> {
-    return await this.database.transaction(async transaction => {
-      const [video] = await transaction
-        .update(videos)
-        .set({ unfinishedAttempts: sql`${videos.unfinishedAttempts} + 1` })
-        .where(matchesJob(job))
-        .returning({ id: videos.id })
+    return await this.query(database =>
+      database.transaction(async transaction => {
+        const [video] = await transaction
+          .update(videos)
+          .set({ unfinishedAttempts: sql`${videos.unfinishedAttempts} + 1` })
+          .where(matchesJob(job))
+          .returning({ id: videos.id })
 
-      if (!video) return null
+        if (!video) return null
 
-      const { size, modifiedAt } = job
-      const [attempt] = await transaction.insert(attempts).values({ videoId: video.id, size, modifiedAt }).returning()
+        const { size, modifiedAt } = job
+        const [attempt] = await transaction.insert(attempts).values({ videoId: video.id, size, modifiedAt }).returning()
 
-      return attempt ? { id: attempt.id, job, startedAt: attempt.startedAt } : null
-    })
+        return attempt ? { id: attempt.id, job, startedAt: attempt.startedAt } : null
+      }),
+    )
   }
 
   public async finish({ id, job }: StartedAttempt, { result, errorOutput, video }: AttemptOutcome) {
-    await this.database.transaction(async transaction => {
-      await transaction
-        .update(attempts)
-        .set({
-          result,
-          errorOutput,
-          durationMs: sql`extract(epoch from clock_timestamp() - ${attempts.startedAt}) * 1000`,
-        })
-        .where(eq(attempts.id, id))
+    await this.query(database =>
+      database.transaction(async transaction => {
+        await transaction
+          .update(attempts)
+          .set({
+            result,
+            errorOutput,
+            durationMs: sql`extract(epoch from clock_timestamp() - ${attempts.startedAt}) * 1000`,
+          })
+          .where(eq(attempts.id, id))
 
-      await transaction
-        .update(videos)
-        .set({ unfinishedAttempts: 0, ...this.createVideoChanges(video) })
-        .where(matchesJob(job))
-    })
+        await transaction
+          .update(videos)
+          .set({ unfinishedAttempts: 0, ...this.createVideoChanges(video) })
+          .where(matchesJob(job))
+      }),
+    )
   }
 
   private createVideoChanges(video: AttemptOutcome['video']) {

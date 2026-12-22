@@ -1,0 +1,58 @@
+import type { RedisOptions } from 'ioredis'
+import { Redis } from 'ioredis'
+import type { Logger } from 'pino'
+
+import UnavailableException from '#src/common/exceptions/Unavailable.exception'
+import { settlesWithin } from '#src/common/utils/settlesWithin'
+
+const PING_DEADLINE_MS = 5_000
+
+export default class RedisConnection {
+  public readonly client: Redis
+
+  private isLost = false
+
+  constructor(
+    private readonly redisUrl: string,
+    options: Pick<RedisOptions, 'maxRetriesPerRequest'>,
+    private readonly logger: Logger,
+  ) {
+    this.client = new Redis(redisUrl, options)
+    this.client.on('error', error => {
+      this.reportLoss(error)
+    })
+    this.client.on('ready', () => {
+      this.reportRecovery()
+    })
+  }
+
+  public async ping() {
+    const pinging = this.client.ping()
+
+    if (!(await settlesWithin(pinging, PING_DEADLINE_MS))) {
+      throw new UnavailableException(`Redis at ${new URL(this.redisUrl).host} did not respond`)
+    }
+
+    await pinging
+  }
+
+  public close() {
+    this.client.disconnect()
+  }
+
+  public readonly reportQueueError = (error: Error) => {
+    if (this.client.status === 'ready') this.logger.warn({ error }, 'The queue reported an error')
+  }
+
+  private reportLoss(error: Error) {
+    if (!this.isLost) this.logger.warn({ error }, 'Cannot reach Redis')
+
+    this.isLost = true
+  }
+
+  private reportRecovery() {
+    if (this.isLost) this.logger.info('Connected to Redis again')
+
+    this.isLost = false
+  }
+}

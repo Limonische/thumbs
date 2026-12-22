@@ -1,8 +1,11 @@
 import { Command } from 'commander'
 
+import { registerMigrateCommand } from '#src/commands/Migrate.command'
 import { registerRetryFailedCommand } from '#src/commands/RetryFailed.command'
 import { registerRunCommand } from '#src/commands/Run.command'
+import { registerScanCommand } from '#src/commands/Scan.command'
 import { registerStatusCommand } from '#src/commands/Status.command'
+import { registerWorkerCommand } from '#src/commands/Worker.command'
 import ExitCode from '#src/common/constants/ExitCode.enum.constant'
 
 export const program = new Command('thumbs')
@@ -12,5 +15,8 @@ export const program = new Command('thumbs')
   })
 
 registerRunCommand(program)
+registerScanCommand(program)
+registerWorkerCommand(program)
+registerMigrateCommand(program)
 registerStatusCommand(program)
 registerRetryFailedCommand(program)

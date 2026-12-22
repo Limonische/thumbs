@@ -1,0 +1,197 @@
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql'
+import type { StartedRedisContainer } from '@testcontainers/redis'
+import { sql } from 'drizzle-orm'
+import { afterAll, beforeAll, describe, expect, it as baseIt } from 'vitest'
+
+import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
+import type { DatabaseConnection } from '#src/modules/database/createDatabase'
+import { createDatabase } from '#src/modules/database/createDatabase'
+import { attempts, videos } from '#src/modules/database/Database.schema'
+import { startPostgres, startRedis } from '#test/containers'
+import { FAKE_FFMPEG_PATH, runCli, startCli } from '#test/integration/runCli'
+
+const POLL = { timeout: 30_000, interval: 50 }
+
+let postgres: StartedPostgreSqlContainer
+let redis: StartedRedisContainer
+let admin: DatabaseConnection
+let workspaceCount = 0
+
+const createWorkspace = async () => {
+  const number = ++workspaceCount
+  const folder = await mkdtemp(join(tmpdir(), 'thumbs-worker-'))
+  const databaseUrl = new URL(postgres.getConnectionUri())
+  const sourceDir = join(folder, 'videos')
+  const temporaryDir = join(folder, 'tmp')
+
+  databaseUrl.pathname = `/workspace_${number}`
+  await admin.database.execute(sql.raw(`create database workspace_${number}`))
+  await Promise.all([mkdir(sourceDir), mkdir(temporaryDir)])
+
+  const environment = {
+    SOURCE_DIR: sourceDir,
+    TMPDIR: temporaryDir,
+    DATABASE_URL: databaseUrl.href,
+    REDIS_URL: `${redis.getConnectionUrl()}/${number}`,
+    FFMPEG_PATH: FAKE_FFMPEG_PATH,
+    JOB_LOCK_SECONDS: '2',
+  }
+  const connection = await createDatabase({ databaseUrl: databaseUrl.href })
+  const workers: ReturnType<typeof startCli>[] = []
+
+  const run = (command: string, env: Record<string, string> = {}) =>
+    runCli([command], { cwd: folder, env: { ...environment, ...env } })
+
+  return {
+    folder,
+    run,
+    addVideos: async (...names: string[]) => {
+      await Promise.all(names.map(name => writeFile(join(sourceDir, name), 'video')))
+    },
+    scan: async () => {
+      expect(await run('migrate')).toMatchObject({ exitCode: 0 })
+
+      return await run('scan')
+    },
+    startWorker: (env: Record<string, string> = {}) => {
+      const worker = startCli(['worker'], { cwd: folder, env: { ...environment, ...env } })
+
+      workers.push(worker)
+
+      return worker
+    },
+    listThumbnails: async () => (await readdir(join(folder, 'thumbnails')).catch(() => [])).sort(),
+    listAttempts: async () =>
+      (await connection.database.select().from(attempts).orderBy(attempts.id)).map(({ result }) => result),
+    getStatuses: async () =>
+      Object.fromEntries((await connection.database.select().from(videos)).map(({ path, status }) => [path, status])),
+    getLastError: async () => (await connection.database.select().from(videos))[0]?.lastError,
+    close: async () => {
+      for (const { process } of workers) process.kill('SIGKILL')
+
+      await Promise.all(workers.map(({ completion }) => completion))
+      await connection.close()
+      await rm(folder, { recursive: true, force: true, maxRetries: 5 })
+    },
+  }
+}
+
+type Workspace = Awaited<ReturnType<typeof createWorkspace>>
+
+const it = baseIt.extend<{ workspace: Workspace }>({
+  // Vitest requires the first parameter to be destructured, even when it is empty.
+  // eslint-disable-next-line no-empty-pattern
+  workspace: async ({}, use) => {
+    const workspace = await createWorkspace()
+
+    await use(workspace)
+    await workspace.close()
+  },
+})
+
+describe.concurrent('thumbs scan and worker', () => {
+  beforeAll(async () => {
+    ;[postgres, redis] = await Promise.all([startPostgres(), startRedis()])
+    admin = await createDatabase({ databaseUrl: postgres.getConnectionUri() })
+  })
+
+  afterAll(async () => {
+    await admin.close()
+    await Promise.all([postgres.stop(), redis.stop()])
+  })
+
+  it('queues videos once, processes them and stops cleanly', async ({ workspace }) => {
+    await workspace.addVideos('a.mp4', 'b.mp4')
+
+    expect((await workspace.scan()).stdout).toContain('Found 2 videos: 2 queued, 0 unchanged')
+
+    const { process, completion } = workspace.startWorker()
+
+    await expect.poll(workspace.getStatuses, POLL).toEqual({ 'a.mp4': 'done', 'b.mp4': 'done' })
+    expect(await workspace.listThumbnails()).toEqual(['a.mp4.jpg', 'b.mp4.jpg'])
+    expect((await workspace.run('scan')).stdout).toContain('Found 2 videos: 0 queued, 2 unchanged')
+
+    process.kill('SIGTERM')
+    expect((await completion).exitCode).toBe(0)
+  })
+
+  it('finishes a video whose worker was killed', async ({ workspace }) => {
+    await workspace.addVideos('a.mp4')
+    await workspace.scan()
+
+    const { process } = workspace.startWorker({ FAKE_FFMPEG_SECONDS: '5' })
+
+    await expect.poll(workspace.listAttempts, POLL).toEqual([null])
+    process.kill('SIGKILL')
+    workspace.startWorker()
+
+    await expect.poll(workspace.getStatuses, POLL).toEqual({ 'a.mp4': 'done' })
+    expect(await workspace.listAttempts()).toEqual([null, AttemptResult.SUCCEEDED])
+  })
+
+  it('gives up on a video that keeps killing its worker, but not on the videos beside it', async ({ workspace }) => {
+    let crashCount = 0
+
+    await workspace.addVideos('kills-worker.mp4', 'a.mp4', 'b.mp4', 'c.mp4')
+    await workspace.scan()
+
+    const keepWorkerRunning = async () => {
+      for (;;) {
+        const worker = workspace.startWorker({ CONCURRENCY: '4', FAKE_FFMPEG_SECONDS: '0.3' })
+        const { signal } = await worker.completion
+
+        if (signal !== 'SIGKILL') return
+
+        crashCount++
+      }
+    }
+
+    void keepWorkerRunning()
+
+    await expect
+      .poll(workspace.getStatuses, { ...POLL, timeout: 50_000 })
+      .toEqual({ 'kills-worker.mp4': 'failed', 'a.mp4': 'done', 'b.mp4': 'done', 'c.mp4': 'done' })
+    expect(crashCount).toBe(3)
+  })
+
+  it('hands over a video when it is stopped before the video is finished', async ({ workspace }) => {
+    await workspace.addVideos('a.mp4')
+    await workspace.scan()
+
+    const { process, completion } = workspace.startWorker({
+      FAKE_FFMPEG_SECONDS: '5',
+      SHUTDOWN_SECONDS: '0.2',
+      JOB_LOCK_SECONDS: '600',
+    })
+
+    await expect.poll(workspace.listAttempts, POLL).toEqual([null])
+    process.kill('SIGTERM')
+
+    expect((await completion).exitCode).toBe(0)
+    expect(await workspace.listAttempts()).toEqual([AttemptResult.INTERRUPTED])
+    expect(await workspace.getStatuses()).toEqual({ 'a.mp4': 'pending' })
+
+    workspace.startWorker()
+
+    await expect.poll(workspace.getStatuses, POLL).toEqual({ 'a.mp4': 'done' })
+    expect(await workspace.listAttempts()).toEqual([AttemptResult.INTERRUPTED, AttemptResult.SUCCEEDED])
+  })
+
+  it.for<[string, string, Record<string, string>, string]>([
+    ['Redis is unreachable', 'worker', { REDIS_URL: 'redis://127.0.0.1:1' }, '127.0.0.1:1'],
+    ['Postgres is unreachable', 'scan', { DATABASE_URL: 'postgres://127.0.0.1:1/thumbs' }, 'database'],
+    ['no Redis is configured', 'scan', { REDIS_URL: '' }, 'REDIS_URL'],
+    ['no database is configured', 'migrate', { DATABASE_URL: '' }, 'DATABASE_URL'],
+    ['the database has no tables', 'worker', {}, 'thumbs migrate'],
+  ])('exits with 2 and a one-line message when %s', async ([, command, env, message], { workspace }) => {
+    const { exitCode, stderr } = await workspace.run(command, { LOG_LEVEL: 'silent', ...env })
+
+    expect(exitCode).toBe(2)
+    expect(stderr).toContain(message)
+    expect(stderr.trim().split('\n')).toHaveLength(1)
+  })
+})

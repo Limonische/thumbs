@@ -17,8 +17,6 @@ import {
   OUTAGE_MAX_DELAY_MS,
   RETRY_BACKOFF_MS,
   RUN_MAX_OUTAGE_MS,
-  SHUTDOWN_DEADLINE_MS,
-  WATCH_SETTLE_MS,
 } from '#src/common/constants/Durations.constant'
 import ExitCode from '#src/common/constants/ExitCode.enum.constant'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
@@ -34,24 +32,19 @@ import type { Catalog } from '#src/modules/catalog/openCatalog'
 import { openCatalog } from '#src/modules/catalog/openCatalog'
 import DeadlineFileSystem from '#src/modules/file-system/Deadline.file-system'
 import NodeFileSystem from '#src/modules/file-system/Node.file-system'
+import { MAX_ATTEMPTS } from '#src/modules/queue/constants/Queue.constant'
 import MemoryQueue from '#src/modules/queue/Memory.queue'
 import type { ProcessJob } from '#src/modules/queue/types/ProcessJob.type'
-import ScanService from '#src/modules/scanner/Scan.service'
+import type { ScanFlags } from '#src/modules/scanner/createScan'
+import { createScan } from '#src/modules/scanner/createScan'
 import type { ScanSummary } from '#src/modules/scanner/types/ScanSummary.type'
-import VideoScanner from '#src/modules/scanner/Video.scanner'
 import WatchService from '#src/modules/scanner/Watch.service'
 import LocalStorage from '#src/modules/storage/Local.storage'
 import { createThumbnailProcessor } from '#src/modules/thumbnail/createThumbnailProcessor'
 import { assertFfmpegAvailable } from '#src/modules/thumbnail/Ffmpeg.process'
 import RunSummaryObserver from '#src/modules/thumbnail/RunSummary.observer'
 
-const MAX_ATTEMPTS = 3
-
-type RunFlags = ConfigFlags & {
-  verify: boolean
-  relocate: boolean
-  watch: boolean
-}
+type RunFlags = ConfigFlags & ScanFlags
 
 type RunOptions = {
   config: AppConfig
@@ -97,12 +90,6 @@ const processLibrary = async (
     },
     logger,
   )
-  const scanner = new VideoScanner(fileSystem, {
-    extensions: config.extensions,
-    excludedPaths: [config.storage.outputDir, config.dataDir],
-    settleMs: config.settleMs ?? (flags.watch ? WATCH_SETTLE_MS : 0),
-  })
-
   watchStuckOperations(stuck)
 
   const processor = createThumbnailProcessor({
@@ -131,14 +118,17 @@ const processLibrary = async (
     }
   }
 
-  const scanService = new ScanService({ scanner, videos: catalog.videos, producer: queue, storage, logger })
-  const scan = async () => {
-    const summary = await scanService.scan({ sourceDir, verify: flags.verify, signal: stopSignal })
-
-    logger.info(summary, 'Scanned the source folder')
-
-    return summary
-  }
+  const scan = createScan({
+    config,
+    sourceDir,
+    flags,
+    catalog,
+    fileSystem,
+    storage,
+    producer: queue,
+    logger,
+    signal: stopSignal,
+  })
 
   queue.start(processJob)
 
@@ -158,7 +148,7 @@ const processLibrary = async (
   } catch (error) {
     throw outage.signal.aborted ? outage.signal.reason : error
   } finally {
-    await queue.stop(signal.aborted ? SHUTDOWN_DEADLINE_MS : 0)
+    await queue.stop(signal.aborted ? config.shutdownMs : 0)
   }
 }
 

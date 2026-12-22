@@ -2,12 +2,13 @@ import ExitCode from '#src/common/constants/ExitCode.enum.constant'
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
 import OutageException from '#src/common/exceptions/Outage.exception'
+import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
 import SourceUnreadableException from '#src/modules/scanner/exceptions/SourceUnreadable.exception'
 
 const FORCED_EXIT_DELAY_MS = 1_000
 
-const EXPECTED_EXCEPTIONS = [ConfigurationException, OutageException, SourceUnreadableException]
+const EXPECTED_EXCEPTIONS = [ConfigurationException, OutageException, SourceUnreadableException, UnavailableException]
 
 export type CommandContext = {
   signal: AbortSignal
@@ -21,7 +22,7 @@ const createShutdownSignal = () => {
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {
-      controller.abort()
+      controller.abort(new InterruptedException())
     })
   }
 

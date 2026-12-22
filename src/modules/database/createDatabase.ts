@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm'
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core'
 
 import * as schema from '#src/modules/database/Database.schema'
+import { withDatabaseErrors } from '#src/modules/database/utils/toDatabaseError'
 
 export type Database = PgDatabase<PgQueryResultHKT, typeof schema, ExtractTablesWithRelations<typeof schema>>
 
@@ -29,7 +30,7 @@ const createPostgresDatabase = async (databaseUrl: string): Promise<DatabaseConn
     import('pg'),
   ])
 
-  const pool = new Pool({ connectionString: databaseUrl, connectionTimeoutMillis: 5_000 })
+  const pool = new Pool({ connectionString: databaseUrl, connectionTimeoutMillis: 5_000, keepAlive: true })
 
   // Without a listener, losing an idle connection crashes the process. The next query reports the problem.
   pool.on('error', () => undefined)
@@ -38,9 +39,9 @@ const createPostgresDatabase = async (databaseUrl: string): Promise<DatabaseConn
 
   return {
     database,
-    migrate: () => migrate(database, { migrationsFolder }),
+    migrate: () => withDatabaseErrors(() => migrate(database, { migrationsFolder })),
     ping: async () => {
-      await database.execute(sql`select 1`)
+      await withDatabaseErrors(() => database.execute(sql`select 1`))
     },
     close: () => pool.end(),
   }
