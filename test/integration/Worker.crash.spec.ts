@@ -148,6 +148,7 @@ describe.concurrent('thumbs scan and worker', () => {
 
   it('gives up on a video that keeps killing its worker, but not on the videos beside it', async ({ workspace }) => {
     let crashCount = 0
+    let isFinished = false
 
     await workspace.addVideos('kills-worker.mp4', 'a.mp4', 'b.mp4', 'c.mp4')
     await workspace.scan()
@@ -157,7 +158,7 @@ describe.concurrent('thumbs scan and worker', () => {
         const worker = workspace.startWorker({ CONCURRENCY: '4', FAKE_FFMPEG_SECONDS: '0.3' })
         const { signal } = await worker.completion
 
-        if (signal !== 'SIGKILL') return
+        if (signal !== 'SIGKILL' || isFinished) return
 
         crashCount++
       }
@@ -165,10 +166,14 @@ describe.concurrent('thumbs scan and worker', () => {
 
     void keepWorkerRunning()
 
-    await expect
-      .poll(workspace.getStatuses, { ...POLL, timeout: 50_000 })
-      .toEqual({ 'kills-worker.mp4': 'failed', 'a.mp4': 'done', 'b.mp4': 'done', 'c.mp4': 'done' })
-    expect(crashCount).toBe(3)
+    try {
+      await expect
+        .poll(workspace.getStatuses, { ...POLL, timeout: 50_000 })
+        .toEqual({ 'kills-worker.mp4': 'failed', 'a.mp4': 'done', 'b.mp4': 'done', 'c.mp4': 'done' })
+      expect(crashCount).toBe(3)
+    } finally {
+      isFinished = true
+    }
   })
 
   it('hands over a video when it is stopped before the video is finished', async ({ workspace, expect }) => {
