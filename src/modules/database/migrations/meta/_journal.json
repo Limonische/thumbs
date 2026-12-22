@@ -15,6 +15,13 @@
       "when": 1797959799727,
       "tag": "0001_add-library-id",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797966082695,
+      "tag": "0002_add-thumbnail-location",
+      "breakpoints": true
     }
   ]
 }

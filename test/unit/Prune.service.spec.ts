@@ -35,7 +35,7 @@ describe('PruneService', () => {
     await connection.close()
   })
 
-  const addVideos = async (count: number, daysMissing: number | null, prefix = 'gone') => {
+  const addVideos = async (count: number, daysMissing: number | null, prefix = 'gone', location = 'memory') => {
     const paths = Array.from({ length: count }, (_, index) => `${prefix}/${index}.mp4`)
 
     await connection.database.insert(videos).values(
@@ -45,6 +45,7 @@ describe('PruneService', () => {
         modifiedAt: 1_000,
         status: VideoStatus.DONE,
         thumbnailKey: `${path}.jpg`,
+        thumbnailLocation: location,
         missingSince: daysMissing === null ? null : sql`now() - make_interval(days => ${daysMissing})`,
       })),
     )
@@ -179,6 +180,35 @@ describe('PruneService', () => {
     expect(await listVideos()).toHaveLength(2)
 
     expect(await prune()).toMatchObject({ removed: 2 })
+    expect(await listVideos()).toEqual([])
+  })
+
+  it.each([true, false])('keeps a video whose thumbnail is stored elsewhere (apply: %s)', async apply => {
+    await addVideos(2, 8, 'elsewhere', '/other/thumbnails')
+    storage.files.clear()
+    await addVideos(1, 8, 'here')
+
+    expect(await prune({ apply })).toMatchObject({
+      removable: ['here/0.mp4'],
+      removed: apply ? 1 : 0,
+      storedElsewhere: ['/other/thumbnails', '/other/thumbnails'],
+    })
+    expect(await listVideos()).toEqual(['elsewhere/0.mp4', 'elsewhere/1.mp4', ...(apply ? [] : ['here/0.mp4'])])
+  })
+
+  it('removes a thumbnail that was moved here from another place', async () => {
+    await addVideos(1, 8, 'moved', '/other/thumbnails')
+
+    expect(await prune()).toMatchObject({ removed: 1, storedElsewhere: [] })
+    expect(await listVideos()).toEqual([])
+    expect(storage.files.size).toBe(0)
+  })
+
+  it('removes a video whose thumbnail is already gone from this storage', async () => {
+    await addVideos(1, 8)
+    storage.files.clear()
+
+    expect(await prune()).toMatchObject({ removed: 1, storedElsewhere: [] })
     expect(await listVideos()).toEqual([])
   })
 

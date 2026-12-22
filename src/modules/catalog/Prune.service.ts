@@ -46,9 +46,10 @@ export default class PruneService {
     await sourceFolder.assertAvailable()
 
     const { missing, total } = await videos.countMissing()
-    const removable = await this.listRemovable()
+    const { removable, storedElsewhere } = await this.findThumbnails(await this.listRemovable(), signal)
     const summary: PruneSummary = {
       removable: removable.map(({ path }) => path),
+      storedElsewhere,
       removed: 0,
       failed: 0,
       isBlocked: !force && this.isSuspicious(missing, total),
@@ -79,6 +80,30 @@ export default class PruneService {
     const now = await videos.currentTime()
 
     return await videos.listRemovable(new Date(now.getTime() - this.options.retentionDays * DAY_MS))
+  }
+
+  private async findThumbnails(videos: VideoRecord[], signal: AbortSignal) {
+    const removable: VideoRecord[] = []
+    const storedElsewhere: string[] = []
+
+    for (const video of videos) {
+      signal.throwIfAborted()
+
+      const otherLocation = await this.findOtherLocation(video)
+
+      if (otherLocation) storedElsewhere.push(otherLocation)
+      else removable.push(video)
+    }
+
+    return { removable, storedElsewhere }
+  }
+
+  private async findOtherLocation({ thumbnailKey, thumbnailLocation }: VideoRecord) {
+    const { storage } = this.dependencies
+
+    if (!thumbnailKey || !thumbnailLocation || thumbnailLocation === storage.location) return null
+
+    return (await storage.exists(thumbnailKey)) ? null : thumbnailLocation
   }
 
   private isSuspicious(missing: number, total: number) {

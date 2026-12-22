@@ -62,6 +62,15 @@ describe('S3Storage', () => {
   }
 
   it.each([
+    { prefix: 'previews', location: 's3://thumbnails/previews' },
+    { prefix: '', location: 's3://thumbnails' },
+  ])('is located at $location', ({ prefix, location }) => {
+    const client = createS3Client({ region: 'us-east-1', forcePathStyle: true })
+
+    expect(new S3Storage(client, { bucket: 'thumbnails', prefix }).location).toBe(location)
+  })
+
+  it.each([
     [500, 'InternalError'],
     [503, 'SlowDown'],
     [429, 'TooManyRequests'],

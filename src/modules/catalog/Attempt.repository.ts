@@ -52,6 +52,6 @@ export default class AttemptRepository extends DatabaseRepository {
 
     if (video.status === VideoStatus.FAILED) return { status: video.status, lastError: video.error }
 
-    return { status: video.status, thumbnailKey: video.thumbnailKey, lastError: null }
+    return { ...video, lastError: null }
   }
 }

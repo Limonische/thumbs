@@ -59,7 +59,7 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
 
       await attemptRepository.finish(attempt, {
         result: AttemptResult.SUCCEEDED,
-        video: { status: VideoStatus.DONE, thumbnailKey: `${video.path}.jpg` },
+        video: { status: VideoStatus.DONE, thumbnailKey: `${video.path}.jpg`, thumbnailLocation: '/thumbnails' },
       })
     }
 
@@ -271,7 +271,12 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
         const video = await recordOne()
 
         await complete(video)
-        expect(await find()).toMatchObject({ status: VideoStatus.DONE, thumbnailKey: 'a.mp4.jpg', lastError: null })
+        expect(await find()).toMatchObject({
+          status: VideoStatus.DONE,
+          thumbnailKey: 'a.mp4.jpg',
+          thumbnailLocation: '/thumbnails',
+          lastError: null,
+        })
       })
 
       it('does not start or count for an outdated version', async () => {
@@ -292,7 +297,7 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
         if (attempt) {
           await attemptRepository.finish(attempt, {
             result: AttemptResult.SUCCEEDED,
-            video: { status: VideoStatus.DONE, thumbnailKey: 'a.mp4.jpg' },
+            video: { status: VideoStatus.DONE, thumbnailKey: 'a.mp4.jpg', thumbnailLocation: '/thumbnails' },
           })
         }
 

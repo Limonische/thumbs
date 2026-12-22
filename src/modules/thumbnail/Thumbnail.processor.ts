@@ -132,7 +132,10 @@ export default class ThumbnailProcessor {
 
       await outages.run(() => storage.store(thumbnailKey, thumbnail.filePath), signal)
 
-      return { result: AttemptResult.SUCCEEDED, video: { status: VideoStatus.DONE, thumbnailKey } }
+      return {
+        result: AttemptResult.SUCCEEDED,
+        video: { status: VideoStatus.DONE, thumbnailKey, thumbnailLocation: storage.location },
+      }
     } finally {
       await thumbnail.dispose()
     }

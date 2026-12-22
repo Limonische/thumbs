@@ -11,5 +11,7 @@ export type StartedAttempt = {
 export type AttemptOutcome = {
   result: AttemptResult
   errorOutput?: string
-  video?: { status: VideoStatus.DONE; thumbnailKey: string } | { status: VideoStatus.FAILED; error: string }
+  video?:
+    | { status: VideoStatus.DONE; thumbnailKey: string; thumbnailLocation: string }
+    | { status: VideoStatus.FAILED; error: string }
 }

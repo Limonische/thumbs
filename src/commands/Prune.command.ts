@@ -37,8 +37,20 @@ const formatBlock = ({ missing, total }: PruneSummary) =>
   `${missing} of ${formatCount(total, 'video')} are missing, which looks like a disconnected drive. ` +
   'Nothing was removed. Add --force if the videos are really gone'
 
+const formatStoredElsewhere = (storedElsewhere: string[]) =>
+  [...new Set(storedElsewhere)].map(location => {
+    const count = storedElsewhere.filter(other => other === location).length
+
+    return (
+      `Kept ${formatCount(count, 'thumbnail')} stored in ${location}. ` +
+      `Run the command again with that storage to remove ${count === 1 ? 'it' : 'them'}\n`
+    )
+  })
+
 const report = (summary: PruneSummary, apply: boolean) => {
   if (!apply) process.stdout.write(`${formatPreview(summary)}\n`)
+
+  process.stderr.write(formatStoredElsewhere(summary.storedElsewhere).join(''))
 
   if (summary.isBlocked) {
     process.stderr.write(`${formatBlock(summary)}\n`)
@@ -48,7 +60,7 @@ const report = (summary: PruneSummary, apply: boolean) => {
 
   if (apply) process.stdout.write(`Removed ${formatCount(summary.removed, 'thumbnail')}\n`)
 
-  return summary.failed ? ExitCode.PARTIAL : ExitCode.SUCCESS
+  return summary.failed || summary.storedElsewhere.length ? ExitCode.PARTIAL : ExitCode.SUCCESS
 }
 
 const prune =

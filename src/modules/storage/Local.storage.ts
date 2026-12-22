@@ -11,6 +11,10 @@ const OUTAGE_CODES = ['ENOSPC', 'EDQUOT', 'EIO', 'EROFS', 'ESTALE', 'ENOTCONN']
 export default class LocalStorage implements ThumbnailStorageInterface {
   constructor(private readonly outputDir: string) {}
 
+  public get location() {
+    return this.outputDir
+  }
+
   public async store(key: string, filePath: string) {
     const targetPath = this.getPath(key)
     const temporaryPath = join(dirname(targetPath), `.thumbs-${randomUUID()}.tmp`)

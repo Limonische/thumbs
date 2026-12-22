@@ -27,6 +27,12 @@ export default class S3Storage implements ThumbnailStorageInterface {
     private readonly options: S3StorageOptions,
   ) {}
 
+  public get location() {
+    const { bucket, prefix } = this.options
+
+    return `s3://${prefix ? `${bucket}/${prefix}` : bucket}`
+  }
+
   public async store(key: string, filePath: string) {
     const content = await readFile(filePath)
 

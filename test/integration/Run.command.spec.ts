@@ -313,6 +313,34 @@ describe.concurrent('thumbs run', () => {
     expect(await listFiles(thumbnails)).toEqual(['UPPER.MP4.jpg', 'trips/b.mov.jpg'])
   })
 
+  it('keeps thumbnails that an earlier run stored in another folder', async ({
+    workspace: { folder, videos, run },
+  }) => {
+    const other = join(folder, 'other')
+    const prune = (...parameters: string[]) => runCli(['prune', videos, ...parameters], { cwd: folder })
+
+    await run([videos, '--output', other])
+    await rm(join(videos, 'a.mp4'))
+    await run([videos, '--output', other])
+
+    const connection = await createDatabase({ dataDir: join(folder, '.thumbs', 'database') })
+
+    await connection.database.execute(
+      sql`update videos set "missingSince" = now() - interval '8 days' where path = 'a.mp4'`,
+    )
+    await connection.close()
+
+    expect(await prune('--apply')).toMatchObject({
+      exitCode: 1,
+      stdout: 'Removed 0 thumbnails\n',
+      stderr: `Kept 1 thumbnail stored in ${other}. Run the command again with that storage to remove it\n`,
+    })
+    expect(await listFiles(other)).toContain('a.mp4.jpg')
+
+    expect(await prune('--apply', '--output', other)).toMatchObject({ exitCode: 0, stdout: 'Removed 1 thumbnail\n' })
+    expect(await listFiles(other)).not.toContain('a.mp4.jpg')
+  })
+
   it('does not create a database just to show its status', async ({ workspace: { folder } }) => {
     expect(await runCli(['status'], { cwd: folder })).toMatchObject({
       exitCode: 2,

@@ -107,7 +107,11 @@ describe('ThumbnailProcessor', () => {
 
     expect(starter.videoPaths).toEqual(['/videos/trips/a.mp4'])
     expect(storage.files.get('trips/a.mp4.jpg')?.toString()).toBe('image')
-    expect(await findVideo()).toMatchObject({ status: VideoStatus.DONE, thumbnailKey: 'trips/a.mp4.jpg' })
+    expect(await findVideo()).toMatchObject({
+      status: VideoStatus.DONE,
+      thumbnailKey: 'trips/a.mp4.jpg',
+      thumbnailLocation: 'memory',
+    })
     expect(await listResults()).toEqual([AttemptResult.SUCCEEDED])
     expect(observer.jobStarted).toHaveBeenCalledOnce()
     expect(observer.jobFinished).toHaveBeenCalledExactlyOnceWith(AttemptResult.SUCCEEDED, {

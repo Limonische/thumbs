@@ -27,6 +27,7 @@ export const videos = pgTable(
     modifiedAt: bigint({ mode: 'number' }).notNull(),
     status: videoStatus().notNull().default(VideoStatus.PENDING),
     thumbnailKey: text(),
+    thumbnailLocation: text(),
     lastError: text(),
     unfinishedAttempts: integer().notNull().default(0),
     lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

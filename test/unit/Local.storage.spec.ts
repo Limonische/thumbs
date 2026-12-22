@@ -37,6 +37,10 @@ describe('LocalStorage', () => {
     await rm(folder, { recursive: true })
   })
 
+  it('is located in the output folder', () => {
+    expect(storage.location).toBe(outputDir)
+  })
+
   it('leaves only the thumbnail behind', async () => {
     await storage.store('a.jpg', filePath)
 

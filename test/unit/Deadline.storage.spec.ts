@@ -23,6 +23,8 @@ afterEach(() => {
 })
 
 it('passes results and errors through', async () => {
+  expect(storage.location).toBe(memory.location)
+
   const error = new Error('name too long')
 
   memory.files.set('a.jpg', Buffer.from('image'))

@@ -95,7 +95,7 @@ All commands read the same settings from flags, environment variables or a `.env
 
 Commands check what they need at startup. A missing ffmpeg stops the command instead of failing every video, and a service that is unreachable or refuses the login is reported in one line. `status`, `retry-failed` and `prune` refuse to create a missing embedded database, since that would report zero videos when started from the wrong folder.
 
-Exit codes: `0` success, `1` finished, but videos failed or folders were unreadable during this command, `2` could not run (bad configuration, unreadable source folder, unreachable service), `130` interrupted. A command that ends with frozen operations kills itself, which shells report as `137`, because `process.exit()` would wait for them forever.
+Exit codes: `0` success, `1` finished, but videos failed or paths were unreadable during this command, or `prune` had to keep something, `2` could not run (bad configuration, unreadable source folder, unreachable service), `130` interrupted. A command that ends with frozen operations kills itself, which shells report as `137`, because `process.exit()` would wait for them forever.
 
 ## 4. Interfaces
 
@@ -126,12 +126,14 @@ export type StartThumbnailProcess = (videoPath: string, outputPath: string) => T
 
 ```ts
 export default interface ThumbnailStorageInterface {
+  readonly location: string
   store(key: string, filePath: string): Promise<void>
   exists(key: string): Promise<boolean>
   delete(key: string): Promise<void>
 }
 ```
 
+- `location` names the place, such as a folder or `s3://bucket/prefix`. It is saved with each video, so `prune` knows where to look.
 - `store` publishes a complete image or nothing. `delete` succeeds when the key is already gone.
 
 ```ts
@@ -169,6 +171,7 @@ export default interface JobConsumerInterface {
 | `size`, `modifiedAt` | The version of the file, `modifiedAt` in whole milliseconds |
 | `status`             | `pending`, `done` or `failed`                               |
 | `thumbnailKey`       | Set when done                                               |
+| `thumbnailLocation`  | The storage that holds the thumbnail, set when done         |
 | `lastError`          | Set when failed                                             |
 | `unfinishedAttempts` | Attempts in a row that started and never recorded a result  |
 | `lastSeenAt`         | Updated by every scan that finds the file                   |
@@ -291,6 +294,7 @@ A disconnected network drive often looks like an empty folder, so "not found" is
 3. If more than 10 videos and more than 10% of the catalogue are missing, nothing is removed without `--force`. An empty or unreadable source folder always stops the command, which also protects small libraries.
 4. `thumbs prune` only shows what it would remove. `--apply` removes it.
 5. Each file and the source folder are checked once more just before removal, in case the drive disconnects halfway. The thumbnail is deleted first, then the row, so a crash can be repeated safely. The row is only deleted while it is still marked missing. If a scan has just found the file again, the video becomes `pending` instead.
+6. A thumbnail in another storage than the current one is kept, together with its row, and the command names that storage. Otherwise, forgetting `--output` would delete the row and leave the image behind for good. A thumbnail that was moved by hand is found in the current storage and removed.
 
 Known gap: a small nested drive that stays disconnected for more than 7 days without an error. The preview is the last safeguard. The README suggests a marker file for setups that need more.
 

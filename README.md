@@ -73,13 +73,13 @@ docker compose down --volumes          # remove everything
 
 Useful options for `run` and `scan`: `--watch` keeps scanning, `--verify` restores thumbnails missing from storage, and `--relocate` accepts that the source folder has moved. `thumbs <command> --help` lists all of them.
 
-| Exit code | Meaning                                                               |
-| --------- | --------------------------------------------------------------------- |
-| 0         | Success                                                               |
-| 1         | Finished, but some videos failed or some paths were unreadable        |
-| 2         | Could not run: wrong settings, unreadable source, unreachable service |
-| 130       | Interrupted. `worker` and `--watch` exit with 0 instead               |
-| 137       | Ended itself, because a file system call was frozen                   |
+| Exit code | Meaning                                                                         |
+| --------- | ------------------------------------------------------------------------------- |
+| 0         | Success                                                                         |
+| 1         | Finished, but some videos failed, paths were unreadable or thumbnails were kept |
+| 2         | Could not run: wrong settings, unreadable source, unreachable service           |
+| 130       | Interrupted. `worker` and `--watch` exit with 0 instead                         |
+| 137       | Ended itself, because a file system call was frozen                             |
 
 ## Settings
 
@@ -190,6 +190,7 @@ The Docker tests start their own containers on random ports and remove them afte
 - A file replaced by one with the same size and modified time is not noticed.
 - A renamed video is processed again, and its old thumbnail stays until `prune`.
 - A deleted video that was never processed stays `pending` in `status` until `prune`.
+- Changing the output location does not move existing thumbnails. `--verify` creates them again in the new one, and `prune` names the old one if something is left there to remove.
 - A video whose name is not valid UTF-8 is skipped with a warning. Renaming it helps.
 - A process frozen by the operating system cannot be killed. The worker starts no more work once too many are frozen.
 - The embedded database allows one command at a time. Set `DATABASE_URL` to run several. If a container is killed while using it, the next one cannot tell whether the first still runs, and asks you to delete the lock.

@@ -10,6 +10,10 @@ export default class DeadlineStorage implements ThumbnailStorageInterface {
     private readonly deadlineMs: number,
   ) {}
 
+  public get location() {
+    return this.storage.location
+  }
+
   public async store(key: string, filePath: string) {
     await this.run(key, () => this.storage.store(key, filePath))
   }

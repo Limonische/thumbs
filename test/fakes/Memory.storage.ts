@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import type ThumbnailStorageInterface from '#src/modules/storage/interfaces/ThumbnailStorage.interface'
 
 export default class MemoryStorage implements ThumbnailStorageInterface {
+  public readonly location = 'memory'
   public readonly files = new Map<string, Buffer>()
 
   private readonly pendingErrors: Error[] = []
