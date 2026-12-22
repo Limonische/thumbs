@@ -5,7 +5,9 @@ exec 2>/dev/null
 
 for output; do :; done
 
-[ "$output" = "-" ] && exit 0
+case "$*" in
+  *metadata=print*) exit 0 ;;
+esac
 
 [ -n "$FAKE_FFMPEG_LOG" ] && echo "$*" >> "$FAKE_FFMPEG_LOG"
 

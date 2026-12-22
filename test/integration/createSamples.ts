@@ -23,7 +23,7 @@ export const SCENES = {
 
 export type Scene = [name: keyof typeof SCENES, seconds: number]
 
-export const createVideoWithScenes = async (path: string, scenes: Scene[]) => {
+export const createVideoWithScenes = async (path: string, scenes: Scene[], encoding: string[] = []) => {
   const inputs = scenes.flatMap(([name, seconds]) => [
     '-f',
     'lavfi',
@@ -44,12 +44,22 @@ export const createVideoWithScenes = async (path: string, scenes: Scene[]) => {
     `${parts.join(';')};${labels}concat=n=${scenes.length}:v=1`,
     '-pix_fmt',
     'yuv420p',
+    ...encoding,
     `file:${path}`,
   ])
 }
 
-export const createFlickeringVideo = async (path: string) => {
-  const everySecondFrameRed = "drawbox=color=red:thickness=fill:enable='mod(n,2)'"
+export type FlickeringOptions = {
+  duration: number
+  blueInterval: number
+  encoding?: string[]
+}
+
+export const createFlickeringVideo = async (
+  path: string,
+  { duration, blueInterval, encoding = [] }: FlickeringOptions,
+) => {
+  const otherFramesRed = `drawbox=color=red:thickness=fill:enable='mod(n,${blueInterval})'`
 
   await run('ffmpeg', [
     '-loglevel',
@@ -58,9 +68,10 @@ export const createFlickeringVideo = async (path: string) => {
     '-f',
     'lavfi',
     '-i',
-    `testsrc2=size=320x240:rate=25:duration=3,colorchannelmixer=rr=0.3:gg=0.3,${everySecondFrameRed}`,
+    `testsrc2=size=320x240:rate=25:duration=${duration},colorchannelmixer=rr=0.3:gg=0.3,${otherFramesRed}`,
     '-pix_fmt',
     'yuv420p',
+    ...encoding,
     `file:${path}`,
   ])
 }

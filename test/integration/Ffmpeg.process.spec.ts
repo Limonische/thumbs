@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -30,6 +30,8 @@ import { FAKE_FFMPEG_PATH } from '#test/integration/runCli'
 
 const PATHS = { ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe' }
 const MAX_SEARCH_MS = 30_000
+
+const setKeyFrameInterval = (frames: number) => ['-g', String(frames), '-sc_threshold', '0']
 
 const { signal } = new AbortController()
 
@@ -96,11 +98,12 @@ describe.concurrent('ffmpeg', () => {
 
   it('uses the best frame so far when the search takes too long', async () => {
     const path = join(folder, 'heavy.mp4')
-
-    await createVideoWithScenes(path, [
+    const scenes: Scene[] = [
       ['plainRed', 10],
       ['detailedBlue', 20],
-    ])
+    ]
+
+    await createVideoWithScenes(path, scenes, setKeyFrameInterval(25))
 
     const thumbnail = await createGenerator({ maxSearchMs: 0 }).generate(path, signal)
 
@@ -111,12 +114,66 @@ describe.concurrent('ffmpeg', () => {
   it('saves the same frame that it measured', async () => {
     const path = join(folder, 'flickering.mp4')
 
-    await createFlickeringVideo(path)
+    await createFlickeringVideo(path, { duration: 3, blueInterval: 2 })
 
     const thumbnail = await createGenerator().generate(path, signal)
 
     expect(await getMainColor(thumbnail.filePath)).toBe('blue')
     await thumbnail.dispose()
+  })
+
+  it('looks at key frames, which need the least decoding', async () => {
+    const path = join(folder, 'blue-key-frames.mp4')
+
+    await createFlickeringVideo(path, { duration: 11, blueInterval: 50, encoding: setKeyFrameInterval(50) })
+
+    const thumbnail = await createGenerator().generate(path, signal)
+
+    expect(await getMainColor(thumbnail.filePath)).toBe('blue')
+    await thumbnail.dispose()
+  })
+
+  it('compares other frames when a clip has only one key frame', async () => {
+    const path = join(folder, 'one-key-frame.mp4')
+    const scenes: Scene[] = [
+      ['plainRed', 5],
+      ['detailedBlue', 5],
+    ]
+
+    await createVideoWithScenes(path, scenes, setKeyFrameInterval(1_000))
+
+    const thumbnail = await createGenerator().generate(path, signal)
+
+    expect(await getMainColor(thumbnail.filePath)).toBe('blue')
+    await thumbnail.dispose()
+  })
+
+  it('decodes each of the 8 frames only once', async () => {
+    const path = join(folder, 'counted.mp4')
+    const logPath = join(folder, 'runs.log')
+    const ffmpegPath = join(folder, 'counting-ffmpeg.sh')
+
+    await writeFile(ffmpegPath, `#!/bin/sh\necho run >> '${logPath}'\nexec ffmpeg "$@"\n`, { mode: 0o755 })
+    await createVideoWithScenes(path, [['detailedBlue', 10]], setKeyFrameInterval(10))
+
+    const process = createFfmpegStarter({ ...PATHS, ffmpegPath }, { maxSearchMs: MAX_SEARCH_MS })(
+      path,
+      join(folder, 'counted.jpg'),
+    )
+
+    expect(await process.waitForCompletion()).toBe(0)
+    expect((await readFile(logPath, 'utf8')).trim().split('\n')).toHaveLength(8)
+  })
+
+  it('reports an error when no image can be written', async () => {
+    const path = join(folder, 'unwritable.mp4')
+
+    await createVideo(path)
+
+    const process = createFfmpegStarter(PATHS, { maxSearchMs: MAX_SEARCH_MS })(path, join(folder, 'missing/a.jpg'))
+
+    expect(await process.waitForCompletion()).not.toBe(0)
+    expect(process.getStderr()).toContain('No such file or directory')
   })
 
   it.each<[string, (path: string) => Promise<void>]>([

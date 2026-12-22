@@ -8,15 +8,28 @@ const MEASURE = [
   'metadata=print:file=-',
 ]
 
-const createInput = (videoPath: string, startSeconds?: number) => [
+export type FrameParameters = {
+  videoPath: string
+  outputPath: string
+  startSeconds: number
+  isKeyFrameOnly: boolean
+}
+
+const createParameters = (inputOptions: string[], videoPath: string, filters: string[], outputPath: string) => [
   '-nostdin',
   '-loglevel',
   'error',
-  ...(startSeconds === undefined ? [] : ['-ss', startSeconds.toFixed(3)]),
+  ...inputOptions,
   '-i',
   `file:${videoPath}`,
   '-frames:v',
   '1',
+  '-abort_on',
+  'empty_output',
+  '-vf',
+  filters.join(','),
+  '-y',
+  `file:${outputPath}`,
 ]
 
 export const createDurationParameters = (videoPath: string) => [
@@ -29,22 +42,13 @@ export const createDurationParameters = (videoPath: string) => [
   `file:${videoPath}`,
 ]
 
-export const createMeasureParameters = (videoPath: string, startSeconds: number) => [
-  ...createInput(videoPath, startSeconds),
-  '-an',
-  '-vf',
-  MEASURE.join(','),
-  '-f',
-  'null',
-  '-',
-]
+export const createFrameParameters = ({ videoPath, outputPath, startSeconds, isKeyFrameOnly }: FrameParameters) =>
+  createParameters(
+    [...(isKeyFrameOnly ? ['-skip_frame', 'nokey'] : []), '-ss', startSeconds.toFixed(3)],
+    videoPath,
+    MEASURE,
+    outputPath,
+  )
 
-export const createImageParameters = (videoPath: string, outputPath: string, startSeconds?: number) => [
-  ...createInput(videoPath, startSeconds),
-  '-abort_on',
-  'empty_output',
-  '-vf',
-  startSeconds === undefined ? `${SCALE},thumbnail` : SCALE,
-  '-y',
-  `file:${outputPath}`,
-]
+export const createFirstImageParameters = (videoPath: string, outputPath: string) =>
+  createParameters([], videoPath, [SCALE, 'thumbnail'], outputPath)

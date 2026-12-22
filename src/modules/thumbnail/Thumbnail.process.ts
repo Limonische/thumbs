@@ -1,11 +1,13 @@
+import { rename } from 'node:fs/promises'
+
 import type { FfmpegPaths } from '#src/modules/thumbnail/Ffmpeg.process'
 import FfmpegProcess, { KILLED_EXIT_CODE } from '#src/modules/thumbnail/Ffmpeg.process'
 import type ThumbnailProcessInterface from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
 import type { StartThumbnailProcess } from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
 import {
   createDurationParameters,
-  createImageParameters,
-  createMeasureParameters,
+  createFirstImageParameters,
+  createFrameParameters,
 } from '#src/modules/thumbnail/utils/ffmpegParameters'
 import { parseFrameStatistics, scoreFrame } from '#src/modules/thumbnail/utils/scoreFrame'
 
@@ -13,6 +15,11 @@ const SPOTS = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
 
 export type FrameSearchOptions = {
   maxSearchMs: number
+}
+
+type Frame = {
+  path: string
+  score: number
 }
 
 export default class ThumbnailProcess implements ThumbnailProcessInterface {
@@ -47,39 +54,51 @@ export default class ThumbnailProcess implements ThumbnailProcessInterface {
     await probe.waitForCompletion()
 
     const durationSeconds = Number.parseFloat(probe.getStdout())
-    const bestSpot = Number.isNaN(durationSeconds) ? undefined : await this.findBestSpot(durationSeconds)
+    const bestFrame = Number.isNaN(durationSeconds) ? null : await this.findBestFrame(durationSeconds)
 
-    if (bestSpot !== undefined && (await this.extractFrame(bestSpot)) === 0) return 0
+    if (!bestFrame || this.isKilled) return await this.run(createFirstImageParameters(this.videoPath, this.outputPath))
 
-    return await this.extractFrame()
+    await rename(bestFrame.path, this.outputPath)
+
+    return 0
   }
 
-  private async findBestSpot(durationSeconds: number) {
+  private async findBestFrame(durationSeconds: number) {
     const deadline = performance.now() + this.options.maxSearchMs
-    let best: { startSeconds: number; score: number } | undefined
+    let best: Frame | null = null
+    let isKeyFrameOnly = true
 
     for (const spot of SPOTS) {
       const startSeconds = durationSeconds * spot
-      const score = await this.measureFrame(startSeconds)
+      let frame = await this.saveFrame(startSeconds, isKeyFrameOnly)
 
-      if (score !== null && score > (best?.score ?? -1)) best = { startSeconds, score }
+      if (!frame && isKeyFrameOnly) {
+        isKeyFrameOnly = false
+        frame = await this.saveFrame(startSeconds, isKeyFrameOnly)
+      }
+
+      if (frame && frame.score > (best?.score ?? -1)) best = frame
 
       if (performance.now() >= deadline) break
     }
 
-    return best?.startSeconds
+    return best
   }
 
-  private async measureFrame(startSeconds: number) {
-    await this.run(createMeasureParameters(this.videoPath, startSeconds))
+  private async saveFrame(startSeconds: number, isKeyFrameOnly: boolean): Promise<Frame | null> {
+    const path = `${this.outputPath}-${startSeconds}.jpg`
+    const parameters = createFrameParameters({
+      videoPath: this.videoPath,
+      outputPath: path,
+      startSeconds,
+      isKeyFrameOnly,
+    })
+
+    if ((await this.run(parameters)) !== 0) return null
 
     const statistics = parseFrameStatistics(this.current.getStdout())
 
-    return statistics && scoreFrame(statistics)
-  }
-
-  private async extractFrame(startSeconds?: number) {
-    return await this.run(createImageParameters(this.videoPath, this.outputPath, startSeconds))
+    return statistics && { path, score: scoreFrame(statistics) }
   }
 
   private async run(parameters: string[]) {

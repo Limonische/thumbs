@@ -303,8 +303,8 @@ Known gap: a small nested drive that stays disconnected for more than 7 days wit
 Videos often begin with a logo or a black screen, so the first seconds make poor thumbnails: every episode of a series would get the same one. Several frames are compared instead:
 
 1. `ffprobe` reads the length of the video.
-2. `ffmpeg` measures one frame at each of 8 spots, from 10% to 80% of the length. The end is left out because of credits and spoilers.
-3. Each frame gets a score, and the best one is saved.
+2. `ffmpeg` takes one frame at each of 8 spots, from 10% to 80% of the length, and measures and saves it in the same run. The end is left out because of credits and spoilers.
+3. Each frame gets a score, and the best one becomes the thumbnail.
 
 `score = visibility x detail² x (0.4 + 0.3 x contrast + 0.3 x colour)`
 
@@ -317,9 +317,11 @@ Videos often begin with a logo or a black screen, so the first seconds make poor
 
 Visibility never reaches zero, so a video that is dark throughout still gets its best frame. The weights were tuned by eye on 108 frames of real episodes.
 
-The spots are measured one after another. Measured with 12 spots of a 4K video, a single process for all of them was no faster, because ffmpeg uses every core anyway, and needed 6 GB of memory instead of 650 MB. `-ss` before `-i` jumps to each spot without reading what comes before, so a long video takes no longer than a short one. The search ends early after a quarter of the time limit and uses the best frame so far, so heavy videos on slow machines do not time out because of it.
+At each spot, the next key frame is used. Key frames are complete images, while every other frame only stores changes, so ffmpeg would have to decode everything since the last key frame. For a 4K video with 10 seconds between key frames, this takes 1.5 seconds of CPU time instead of 46. Short clips often have a single key frame. Once no key frame follows a spot, that spot and the later ones are decoded exactly.
 
-If the chosen frame cannot be saved, or no length or frame was found, ffmpeg runs once from the start. This happens when a file is cut off, states a wrong length or has a single frame. The `thumbnail` filter then picks a representative one of the first 100 frames. There, `-ss` must be left out completely, because even `-ss 0` seeks, which fails in a cut-off file. `-abort_on empty_output` is needed because ffmpeg 5 reports success when it wrote no image.
+The spots are read one after another, so memory use stays that of a single ffmpeg. `-ss` before `-i` jumps to each spot without reading what comes before, so a long video takes no longer than a short one. The search ends early after a quarter of the time limit and uses the best frame so far, so heavy videos on slow machines do not time out because of it.
+
+If no length or frame was found, ffmpeg runs once from the start. This happens when a file is cut off, states a wrong length or has a single frame. The `thumbnail` filter then picks a representative one of the first 100 frames. There, `-ss` must be left out completely, because even `-ss 0` seeks, which fails in a cut-off file. `-abort_on empty_output` is needed because ffmpeg 5 reports success when it wrote no image.
 
 Images are scaled first so fewer pixels are held in memory. Arguments are passed as an array, never through a shell.
 
