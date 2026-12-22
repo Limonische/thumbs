@@ -1,10 +1,11 @@
 import { rename } from 'node:fs/promises'
 
+import { IMAGE_EXTENSION } from '#src/modules/storage/ImageFormat.constant'
 import type { FfmpegPaths } from '#src/modules/thumbnail/Ffmpeg.process'
 import FfmpegProcess, { KILLED_EXIT_CODE } from '#src/modules/thumbnail/Ffmpeg.process'
 import {
   createDurationParameters,
-  createFirstImageParameters,
+  createFallbackParameters,
   createFrameParameters,
 } from '#src/modules/thumbnail/ffmpegParameters'
 import { parseFrameStatistics, scoreFrame } from '#src/modules/thumbnail/scoreFrame'
@@ -56,7 +57,7 @@ export default class BestFrameProcess implements ThumbnailProcessInterface {
     const durationSeconds = Number.parseFloat(probe.getStdout())
     const bestFrame = Number.isNaN(durationSeconds) ? null : await this.findBestFrame(durationSeconds)
 
-    if (!bestFrame || this.isKilled) return await this.run(createFirstImageParameters(this.videoPath, this.outputPath))
+    if (!bestFrame || this.isKilled) return await this.run(createFallbackParameters(this.videoPath, this.outputPath))
 
     await rename(bestFrame.path, this.outputPath)
 
@@ -86,7 +87,7 @@ export default class BestFrameProcess implements ThumbnailProcessInterface {
   }
 
   private async saveFrame(startSeconds: number, isKeyFrameOnly: boolean): Promise<Frame | null> {
-    const path = `${this.outputPath}-${startSeconds}.jpg`
+    const path = `${this.outputPath}-${startSeconds}.${IMAGE_EXTENSION}`
     const parameters = createFrameParameters({
       videoPath: this.videoPath,
       outputPath: path,
@@ -110,7 +111,7 @@ export default class BestFrameProcess implements ThumbnailProcessInterface {
   }
 }
 
-export const createFfmpegStarter =
+export const createBestFrameStarter =
   (paths: FfmpegPaths, options: FrameSearchOptions): StartThumbnailProcess =>
   (videoPath, outputPath) =>
     new BestFrameProcess(paths, options, videoPath, outputPath)

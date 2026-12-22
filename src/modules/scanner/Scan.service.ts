@@ -93,7 +93,9 @@ export default class ScanService {
 
   private async processBatch(batch: ScannedVideo[], { verify, signal }: ScanOptions) {
     const { videos } = this.dependencies
-    const settlingIds = await videos.touch(batch.filter(({ isSettling }) => isSettling).map(({ path }) => path))
+    const settlingIds = await videos.clearMissingByPath(
+      batch.filter(({ isSettling }) => isSettling).map(({ path }) => path),
+    )
     const records = await videos.record(batch.filter(({ isSettling }) => !isSettling))
     const pending = records.filter(({ status }) => status === VideoStatus.PENDING)
 

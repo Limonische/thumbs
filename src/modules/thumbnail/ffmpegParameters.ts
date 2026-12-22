@@ -50,5 +50,5 @@ export const createFrameParameters = ({ videoPath, outputPath, startSeconds, isK
     outputPath,
   )
 
-export const createFirstImageParameters = (videoPath: string, outputPath: string) =>
+export const createFallbackParameters = (videoPath: string, outputPath: string) =>
   createParameters([], videoPath, [SCALE, 'thumbnail'], outputPath)

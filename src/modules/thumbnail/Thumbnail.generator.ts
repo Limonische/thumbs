@@ -6,6 +6,7 @@ import InterruptedException from '#src/common/exceptions/Interrupted.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import { settlesWithin } from '#src/common/utils/waiting'
 import type StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
+import { IMAGE_EXTENSION } from '#src/modules/storage/ImageFormat.constant'
 import { cleanErrorOutput, findDiskError, findPermanentError, getLastLine } from '#src/modules/thumbnail/ffmpegErrors'
 import GenerationFailedException from '#src/modules/thumbnail/GenerationFailed.exception'
 import GenerationTimeoutException from '#src/modules/thumbnail/GenerationTimeout.exception'
@@ -33,7 +34,7 @@ export default class ThumbnailGenerator {
 
   public async generate(videoPath: string, signal: AbortSignal): Promise<GeneratedThumbnail> {
     const folder = await this.createFolder()
-    const filePath = join(folder, 'thumbnail.jpg')
+    const filePath = join(folder, `thumbnail.${IMAGE_EXTENSION}`)
     const dispose = () => rm(folder, { recursive: true, force: true })
 
     try {

@@ -6,7 +6,7 @@ What was decided and why, and what happens when things go wrong. The [README](..
 
 - One command produces real thumbnails on a laptop, with no services running.
 - The same code runs as many workers behind a queue.
-- Large folders are never loaded into memory as a whole.
+- Large folders do not fill the memory. A scan holds 500 videos at a time, plus one number for each video it has seen.
 - Failing, hanging and crashing ffmpeg processes do no harm, and neither do crashing workers.
 - Running it again is cheap and safe.
 - "What failed, and why?" can be answered afterwards.
@@ -102,7 +102,7 @@ The search ends after a quarter of the time limit and uses the best frame so far
 | One video crashes its worker again and again | Given up after 3 crashes                                    |
 | A worker is stopped                          | Finishes active videos for 30 seconds, hands back the rest  |
 
-**Outages** (`OutageGuard`): an error is an outage when it would hit every video, such as a full disk, a lost connection or expired credentials. The operation is repeated in place, at most 30 seconds apart, so an S3 incident cannot turn the whole queue into failed videos. `run` gives up after a minute (`MAX_OUTAGE_SECONDS`), and the remaining videos stay `pending`.
+**Outages** (`OutageGuard`): an error is an outage when it would hit every video, such as a full disk, a lost connection or expired credentials. The operation is repeated in place, at most 30 seconds apart, so an S3 incident cannot turn the whole queue into failed videos. `run` gives up after a minute (`MAX_OUTAGE_SECONDS`), and the remaining videos stay `pending`. Workers and `--watch` keep waiting.
 
 **Frozen drives** (`StuckOperationsTracker`): a process that is frozen inside the operating system survives even `SIGKILL`, usually on a disconnected network drive, and file system calls can freeze in the same way. Both are counted. Once the number reaches the concurrency limit, the worker starts no more jobs until some return, so work does not pile up on a dead drive.
 
@@ -116,7 +116,7 @@ The search ends after a quarter of the time limit and uses the best frame so far
 | 1         | Finished, but some videos failed, paths were unreadable or thumbnails were kept |
 | 2         | Could not run: wrong settings, unreadable source, unreachable service           |
 | 130       | Interrupted. `worker` and `--watch` exit with 0 instead                         |
-| 137       | Ended itself, because a file system call was frozen                             |
+| 137       | Ended itself, because ffmpeg or a file system call was frozen                   |
 
 ## Pruning
 

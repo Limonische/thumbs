@@ -7,14 +7,14 @@ import { createScan } from '#src/commands/utils/createScan'
 import type { Services } from '#src/commands/utils/createServices'
 import { createServices } from '#src/commands/utils/createServices'
 import { createThumbnailService } from '#src/commands/utils/createThumbnailService'
-import type { ConfigFlags } from '#src/commands/utils/readConfig'
 import {
   addDataOption,
   addOutputOption,
   addProcessingOptions,
   addScanOptions,
   addSourceArgument,
-} from '#src/commands/utils/readConfig'
+} from '#src/commands/utils/options'
+import type { ConfigFlags } from '#src/commands/utils/readConfig'
 import type { CommandContext } from '#src/commands/utils/runCommand'
 import { runCommand } from '#src/commands/utils/runCommand'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
@@ -106,7 +106,8 @@ const run = (source: string | undefined, flags: RunFlags) => async (context: Com
   const database = await openDatabase(config)
 
   try {
-    await database.connection.migrate()
+    if (config.databaseUrl) await database.connection.migrate()
+
     await database.sources.bind(sourceDir, { relocate: flags.relocate })
 
     return await processLibrary({ services, database, flags, signal: context.signal })

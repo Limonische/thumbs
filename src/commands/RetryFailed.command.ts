@@ -1,8 +1,9 @@
 import type { Command } from 'commander'
 
 import ExitCode from '#src/commands/ExitCode.enum.constant'
+import { addDataOption } from '#src/commands/utils/options'
 import type { ConfigFlags } from '#src/commands/utils/readConfig'
-import { addDataOption, readConfig } from '#src/commands/utils/readConfig'
+import { readConfig } from '#src/commands/utils/readConfig'
 import { runCommand } from '#src/commands/utils/runCommand'
 import { formatCount } from '#src/common/utils/formatCount'
 import { openDatabase } from '#src/modules/database/openDatabase'

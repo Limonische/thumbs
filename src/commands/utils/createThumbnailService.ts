@@ -2,7 +2,7 @@ import type { Services } from '#src/commands/utils/createServices'
 import type { OpenDatabase } from '#src/modules/database/openDatabase'
 import CrashGuard from '#src/modules/resilience/Crash.guard'
 import type OutageGuard from '#src/modules/resilience/Outage.guard'
-import { createFfmpegStarter } from '#src/modules/thumbnail/BestFrame.process'
+import { createBestFrameStarter } from '#src/modules/thumbnail/BestFrame.process'
 import type ProcessingObserverInterface from '#src/modules/thumbnail/ProcessingObserver.interface'
 import ThumbnailGenerator from '#src/modules/thumbnail/Thumbnail.generator'
 import ThumbnailService from '#src/modules/thumbnail/Thumbnail.service'
@@ -26,7 +26,7 @@ export const createThumbnailService = ({
   outages,
   observer,
 }: CreateThumbnailServiceOptions) => {
-  const startProcess = createFfmpegStarter(config, { maxSearchMs: config.timeoutMs * SEARCH_SHARE_OF_TIMEOUT })
+  const startProcess = createBestFrameStarter(config, { maxSearchMs: config.timeoutMs * SEARCH_SHARE_OF_TIMEOUT })
   const generator = new ThumbnailGenerator(startProcess, stuck, {
     timeoutMs: config.timeoutMs,
     killGraceMs: KILL_GRACE_MS,

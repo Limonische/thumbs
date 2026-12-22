@@ -162,7 +162,7 @@ describe('PruneService', () => {
   it('creates the thumbnail again when a scan finds the file during the removal', async () => {
     await addVideos(1, 8)
     vi.spyOn(storage, 'delete').mockImplementationOnce(async () => {
-      await videoRepository.touch(['gone/0.mp4'])
+      await videoRepository.clearMissingByPath(['gone/0.mp4'])
     })
 
     expect(await prune()).toMatchObject({ removed: 0 })

@@ -47,8 +47,11 @@ export default class SourceFolder {
   }
 
   private async isEmpty() {
-    for await (const { path } of this.fileSystem.listDirectory(this.path)) return !path
+    const entries = this.fileSystem.listDirectory(this.path)[Symbol.asyncIterator]()
+    const { done = false } = await entries.next()
 
-    return true
+    await entries.return?.()
+
+    return done
   }
 }

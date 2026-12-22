@@ -81,7 +81,7 @@ export const describeDatabase = (name: string, createDatabase: () => Promise<Tes
 
       it('accepts an empty list', async () => {
         expect(await videoRepository.record([])).toEqual([])
-        expect(await videoRepository.touch([])).toEqual([])
+        expect(await videoRepository.clearMissingByPath([])).toEqual([])
         await expect(videoRepository.markPending([])).resolves.toBeUndefined()
       })
 
@@ -185,7 +185,7 @@ export const describeDatabase = (name: string, createDatabase: () => Promise<Tes
         await videoRepository.markMissing({ seenIds: [], seenBefore: await startNextScan(), unreadablePaths: [] })
 
         await recordOne()
-        await videoRepository.touch(['b.mp4'])
+        await videoRepository.clearMissingByPath(['b.mp4'])
 
         expect((await find()).missingSince).toBeNull()
         expect((await find('b.mp4')).missingSince).toBeNull()
@@ -206,12 +206,12 @@ export const describeDatabase = (name: string, createDatabase: () => Promise<Tes
         expect(missing.map(({ path }) => path).sort()).toEqual(['100x-done/a.mp4', 'trips-2/a.mp4'])
       })
 
-      it('touches a video without changing its version or status', async () => {
+      it('marks a video as found without changing its version or status', async () => {
         await complete(await recordOne())
 
         const before = await find()
 
-        expect(await videoRepository.touch(['a.mp4', 'unknown.mp4'])).toEqual([before.id])
+        expect(await videoRepository.clearMissingByPath(['a.mp4', 'unknown.mp4'])).toEqual([before.id])
         expect(await find()).toEqual(before)
       })
 

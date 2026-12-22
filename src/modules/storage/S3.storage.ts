@@ -11,6 +11,7 @@ import {
 } from '@aws-sdk/client-s3'
 
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
+import { IMAGE_CONTENT_TYPE } from '#src/modules/storage/ImageFormat.constant'
 import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorage.interface'
 
 const CONNECTION_TIMEOUT_MS = 5_000
@@ -46,7 +47,9 @@ export default class S3Storage implements ThumbnailStorageInterface {
     const content = await readFile(filePath)
 
     await this.detectOutage(() =>
-      this.client.send(new PutObjectCommand({ ...this.getLocation(key), Body: content, ContentType: 'image/jpeg' })),
+      this.client.send(
+        new PutObjectCommand({ ...this.getLocation(key), Body: content, ContentType: IMAGE_CONTENT_TYPE }),
+      ),
     )
   }
 

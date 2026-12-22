@@ -38,13 +38,16 @@ The images are in `thumbnails/`. Two of the samples fail on purpose: one is corr
 
 ## Where to start reading
 
-These five files cover the main path:
+These six files cover the main path:
 
-1. [`Run.command.ts`](src/commands/Run.command.ts): the whole program, put together
+1. [`Run.command.ts`](src/commands/Run.command.ts): the whole program on one page
 2. [`Scan.service.ts`](src/modules/scanner/Scan.service.ts): finds new and changed videos and queues them
 3. [`Thumbnail.service.ts`](src/modules/thumbnail/Thumbnail.service.ts): handles one video, from the job to the stored image
-4. [`BestFrame.process.ts`](src/modules/thumbnail/BestFrame.process.ts): compares 8 frames of a video and keeps the best
-5. [`Database.schema.ts`](src/modules/database/Database.schema.ts): what is remembered about each video
+4. [`Thumbnail.generator.ts`](src/modules/thumbnail/Thumbnail.generator.ts): runs ffmpeg with a time limit and checks the result
+5. [`BestFrame.process.ts`](src/modules/thumbnail/BestFrame.process.ts): compares 8 frames of a video and keeps the best
+6. [`Database.schema.ts`](src/modules/database/Database.schema.ts): what is remembered about each video
+
+Two things help on a first read. `outages.run(() => x())` means `x()`, repeated while a service is down. The classes are created and connected in `commands/utils/`.
 
 ```
 src/
@@ -59,7 +62,7 @@ src/
     database/     tables and queries
     prune/        clean up after deleted videos
     metrics/      Prometheus metrics and health checks
-    resilience/   outages, frozen drives and crashes. Skip it on a first read
+    resilience/   outages, frozen drives and crashes
 ```
 
 [`docs/design.md`](docs/design.md) explains the decisions and what happens when things go wrong.
@@ -83,12 +86,16 @@ src/
 | Change                   | Where                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------- |
 | Image size               | `SCALE` in `ffmpegParameters.ts`                                                                  |
+| Image format             | `ImageFormat.constant.ts`                                                                         |
 | Which frame is chosen    | `SPOTS` in `BestFrame.process.ts` for where to look, `scoreFrame.ts` for what counts as good      |
+| Which videos are skipped | `isVideo` in `Video.scanner.ts` by name, `readVideo` by size or age                               |
 | Video extensions         | The `VIDEO_EXTENSIONS` setting, or its default in `App.config.ts`                                 |
 | Errors without a retry   | `PERMANENT_ERRORS` in `ffmpegErrors.ts`                                                           |
 | Another storage          | Implement `ThumbnailStorageInterface`, then add it to `createStorage.ts` and `App.config.ts`      |
 | Another queue            | Implement `JobProducerInterface` and `JobConsumerInterface`, then use them in `scan` and `worker` |
 | A column in the database | `Database.schema.ts`, then `pnpm db:generate`                                                     |
+
+Finished videos keep their thumbnail after such a change. To create all of them again, delete `thumbnails/` and run `thumbs run <folder> --verify`.
 
 ## Demo with several workers
 
@@ -106,7 +113,7 @@ The thumbnails are at <http://localhost:8888/buckets/thumbnails/>. Set `VIDEOS_D
 
 ```sh
 pnpm check                # lint, formatting, types and unit tests
-pnpm test:contract        # the same tests for every storage and queue, needs Docker
+pnpm test:contract        # the shared storage and queue tests on real S3 and Redis, needs Docker
 pnpm test:integration     # real ffmpeg, crashes and outages, needs Docker and ffmpeg
 ```
 

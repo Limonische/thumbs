@@ -47,10 +47,10 @@ export default class VideoRepository extends DatabaseRepository {
     return [...unchanged, ...recorded]
   }
 
-  public async touch(paths: string[]) {
+  public async clearMissingByPath(paths: string[]) {
     if (!paths.length) return []
 
-    const touched = await this.query(database =>
+    const cleared = await this.query(database =>
       database
         .update(videos)
         .set({ missingSince: null })
@@ -58,7 +58,7 @@ export default class VideoRepository extends DatabaseRepository {
         .returning({ id: videos.id }),
     )
 
-    return touched.map(({ id }) => id)
+    return cleared.map(({ id }) => id)
   }
 
   public async markMissing({ seenIds, seenBefore, unreadablePaths }: MarkMissingOptions) {

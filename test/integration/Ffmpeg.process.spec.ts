@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 import PermanentException from '#src/common/exceptions/Permanent.exception'
 import StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
-import { createFfmpegStarter } from '#src/modules/thumbnail/BestFrame.process'
+import { createBestFrameStarter } from '#src/modules/thumbnail/BestFrame.process'
 import { assertFfmpegAvailable } from '#src/modules/thumbnail/Ffmpeg.process'
 import GenerationTimeoutException from '#src/modules/thumbnail/GenerationTimeout.exception'
 import ThumbnailGenerator from '#src/modules/thumbnail/Thumbnail.generator'
@@ -49,7 +49,10 @@ describe.concurrent('ffmpeg', () => {
   const createGenerator = ({ timeoutMs = 30_000, maxSearchMs = MAX_SEARCH_MS } = {}) => {
     const stuck = new StuckOperationsTracker(4)
 
-    return new ThumbnailGenerator(createFfmpegStarter(PATHS, { maxSearchMs }), stuck, { timeoutMs, killGraceMs: 5_000 })
+    return new ThumbnailGenerator(createBestFrameStarter(PATHS, { maxSearchMs }), stuck, {
+      timeoutMs,
+      killGraceMs: 5_000,
+    })
   }
 
   it.each([
@@ -156,7 +159,7 @@ describe.concurrent('ffmpeg', () => {
     await writeFile(ffmpegPath, `#!/bin/sh\necho run >> '${logPath}'\nexec ffmpeg "$@"\n`, { mode: 0o755 })
     await createVideoWithScenes(path, [['detailedBlue', 10]], setKeyFrameInterval(10))
 
-    const process = createFfmpegStarter({ ...PATHS, ffmpegPath }, { maxSearchMs: MAX_SEARCH_MS })(
+    const process = createBestFrameStarter({ ...PATHS, ffmpegPath }, { maxSearchMs: MAX_SEARCH_MS })(
       path,
       join(folder, 'counted.jpg'),
     )
@@ -170,7 +173,7 @@ describe.concurrent('ffmpeg', () => {
 
     await createVideo(path)
 
-    const process = createFfmpegStarter(PATHS, { maxSearchMs: MAX_SEARCH_MS })(path, join(folder, 'missing/a.jpg'))
+    const process = createBestFrameStarter(PATHS, { maxSearchMs: MAX_SEARCH_MS })(path, join(folder, 'missing/a.jpg'))
 
     expect(await process.waitForCompletion()).not.toBe(0)
     expect(process.getStderr()).toContain('No such file or directory')
@@ -198,7 +201,7 @@ describe.concurrent('ffmpeg', () => {
 
     await writeFile(probePath, '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 })
 
-    const process = createFfmpegStarter(
+    const process = createBestFrameStarter(
       { ffmpegPath: FAKE_FFMPEG_PATH, ffprobePath: probePath },
       { maxSearchMs: MAX_SEARCH_MS },
     )('a.mp4', outputPath)
@@ -238,14 +241,14 @@ describe.concurrent('ffmpeg', () => {
   it('survives when no file handles are left to start a process', async () => {
     const script = `
       import { openSync } from 'node:fs'
-      import { createFfmpegStarter } from '#src/modules/thumbnail/BestFrame.process'
+      import { createBestFrameStarter } from '#src/modules/thumbnail/BestFrame.process'
 
       process.stdout.write('')
 
       try {
         for (;;) openSync('/dev/null', 'r')
       } catch {
-        await createFfmpegStarter({ ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe' }, { maxSearchMs: 0 })('a.mp4', 'a.jpg').waitForCompletion().catch(error => {
+        await createBestFrameStarter({ ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe' }, { maxSearchMs: 0 })('a.mp4', 'a.jpg').waitForCompletion().catch(error => {
           console.log(error.code)
         })
       }

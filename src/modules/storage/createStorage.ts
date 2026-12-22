@@ -3,9 +3,13 @@ import LocalStorage from '#src/modules/storage/Local.storage'
 import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorage.interface'
 
 export const createStorage = async ({ storage }: AppConfig): Promise<ThumbnailStorageInterface> => {
-  if (storage.driver === 'local') return new LocalStorage(storage.outputDir)
+  switch (storage.driver) {
+    case 'local':
+      return new LocalStorage(storage.outputDir)
+    case 's3': {
+      const { createS3Client, default: S3Storage } = await import('#src/modules/storage/S3.storage')
 
-  const { createS3Client, default: S3Storage } = await import('#src/modules/storage/S3.storage')
-
-  return new S3Storage(createS3Client(storage), storage)
+      return new S3Storage(createS3Client(storage), storage)
+    }
+  }
 }

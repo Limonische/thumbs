@@ -56,17 +56,20 @@ export type Flags = Partial<Record<SettingName, string>>
 type Settings = z.output<typeof settingsSchema>
 
 const createStorageConfig = (settings: Settings) => {
-  if (settings.STORAGE_DRIVER === 'local') return { driver: settings.STORAGE_DRIVER, outputDir: settings.OUTPUT_DIR }
+  switch (settings.STORAGE_DRIVER) {
+    case 'local':
+      return { driver: settings.STORAGE_DRIVER, outputDir: settings.OUTPUT_DIR }
+    case 's3':
+      if (!settings.S3_BUCKET) throw new ConfigurationException('S3_BUCKET is required when STORAGE_DRIVER is s3')
 
-  if (!settings.S3_BUCKET) throw new ConfigurationException('S3_BUCKET is required when STORAGE_DRIVER is s3')
-
-  return {
-    driver: settings.STORAGE_DRIVER,
-    bucket: settings.S3_BUCKET,
-    prefix: settings.S3_PREFIX,
-    endpoint: settings.S3_ENDPOINT,
-    region: settings.S3_REGION ?? settings.AWS_REGION,
-    forcePathStyle: settings.S3_FORCE_PATH_STYLE,
+      return {
+        driver: settings.STORAGE_DRIVER,
+        bucket: settings.S3_BUCKET,
+        prefix: settings.S3_PREFIX,
+        endpoint: settings.S3_ENDPOINT,
+        region: settings.S3_REGION ?? settings.AWS_REGION,
+        forcePathStyle: settings.S3_FORCE_PATH_STYLE,
+      }
   }
 }
 
