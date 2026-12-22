@@ -1,0 +1,75 @@
+import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import UnavailableException from '#src/common/exceptions/Unavailable.exception'
+import LocalStorage from '#src/modules/storage/Local.storage'
+import { describeStorage } from '#test/contract/describeStorage'
+
+describeStorage('local disk', async () => {
+  const outputDir = await mkdtemp(join(tmpdir(), 'thumbs-output-'))
+
+  return { storage: new LocalStorage(outputDir), read: key => readFile(join(outputDir, key), 'utf8') }
+})
+
+describe('LocalStorage', () => {
+  let folder: string
+  let filePath: string
+  let outputDir: string
+  let storage: LocalStorage
+
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'thumbs-local-'))
+    filePath = join(folder, 'thumbnail.jpg')
+    outputDir = join(folder, 'output')
+    storage = new LocalStorage(outputDir)
+    await writeFile(filePath, 'image')
+  })
+
+  afterEach(async () => {
+    await chmod(outputDir, 0o755).catch(() => undefined)
+    await rm(folder, { recursive: true })
+  })
+
+  it('leaves only the thumbnail behind', async () => {
+    await storage.store('a.jpg', filePath)
+
+    expect(await readdir(outputDir)).toEqual(['a.jpg'])
+  })
+
+  it('accepts the longest file name the disk allows', async () => {
+    const key = `${'x'.repeat(251)}.jpg`
+
+    await storage.store(key, filePath)
+    expect(await storage.exists(key)).toBe(true)
+  })
+
+  it('fails for one video when its name is too long, and leaves nothing behind', async () => {
+    const storing = storage.store(`${'x'.repeat(255)}.jpg`, filePath)
+
+    await expect(storing).rejects.toThrow('ENAMETOOLONG')
+    await expect(storing).rejects.not.toThrow(UnavailableException)
+    expect(await readdir(outputDir)).toEqual([])
+  })
+
+  it('fails for one video when its folder is taken by another thumbnail', async () => {
+    await storage.store('a.mp4.jpg', filePath)
+
+    await expect(storage.store('a.mp4.jpg/b.mp4.jpg', filePath)).rejects.not.toThrow(UnavailableException)
+  })
+
+  it('reports an outage when the output folder is not a folder', async () => {
+    await writeFile(outputDir, 'not a folder')
+
+    await expect(storage.store('a.jpg', filePath)).rejects.toThrow(UnavailableException)
+  })
+
+  it('reports an outage when the output folder is not writable', async () => {
+    await storage.store('a.jpg', filePath)
+    await chmod(outputDir, 0o555)
+
+    await expect(storage.store('b.jpg', filePath)).rejects.toThrow(UnavailableException)
+  })
+})
