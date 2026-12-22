@@ -82,14 +82,14 @@ Every worker needs the source folder mounted at the same path, because ffmpeg ta
 
 All commands read the same settings from flags, environment variables or a `.env` file:
 
-| Setting                     | Default                                   |
-| --------------------------- | ----------------------------------------- |
-| `SOURCE_DIR`                | None, required where the table says so    |
-| `STORAGE_DRIVER`            | `local`, or `s3` with its bucket settings |
-| `OUTPUT_DIR`                | `./thumbnails`, for local storage         |
-| `DATA_DIR`                  | `./.thumbs`, for the embedded database    |
-| `DATABASE_URL`, `REDIS_URL` | None, required by `scan` and `worker`     |
-| `FFMPEG_PATH`               | `ffmpeg` on the `PATH`                    |
+| Setting                       | Default                                   |
+| ----------------------------- | ----------------------------------------- |
+| `SOURCE_DIR`                  | None, required where the table says so    |
+| `STORAGE_DRIVER`              | `local`, or `s3` with its bucket settings |
+| `OUTPUT_DIR`                  | `./thumbnails`, for local storage         |
+| `DATA_DIR`                    | `./.thumbs`, for the embedded database    |
+| `DATABASE_URL`, `REDIS_URL`   | None, required by `scan` and `worker`     |
+| `FFMPEG_PATH`, `FFPROBE_PATH` | `ffmpeg` and `ffprobe` on the `PATH`      |
 
 `.env.example` lists the rest: concurrency, timeouts, scan interval, shutdown time and metrics port. Timeouts and intervals are limited to 24 days, because Node's timers fire at once when given more.
 
@@ -122,7 +122,7 @@ export default interface ThumbnailProcessInterface {
 export type StartThumbnailProcess = (videoPath: string, outputPath: string) => ThumbnailProcessInterface
 ```
 
-- Same shape as the brief.
+- Same shape as the brief. The ffmpeg version runs `ffprobe` and then `ffmpeg` behind this one interface, so a timeout or a kill covers both.
 
 ```ts
 export default interface ThumbnailStorageInterface {
@@ -300,9 +300,15 @@ Known gap: a small nested drive that stays disconnected for more than 7 days wit
 
 ### ffmpeg
 
-`ffmpeg -nostdin -loglevel error -y -i file:<video> -vf scale=640:-2,thumbnail -frames:v 1 file:<output>.jpg`
+`ffprobe` reads the length of the video, and `ffmpeg` then starts at 10% of it:
 
-The `thumbnail` filter picks a representative frame from the first 100, about 4 seconds at 25 frames per second. That skips short black intros but not longer ones. Scaling comes first so fewer pixels are held in memory. Arguments are passed as an array, never through a shell.
+`ffmpeg -nostdin -loglevel error -abort_on empty_output -y -ss <start> -i file:<video> -vf scale=640:-2,thumbnail -frames:v 1 file:<output>.jpg`
+
+Videos often begin with a logo or a black screen, so the first seconds make poor thumbnails: every episode of a series would get the same one. Starting at 10% skips that, and `-ss` before `-i` jumps there without reading what comes before, so a long video on a slow drive takes no longer than a short one. From there, the `thumbnail` filter picks a representative frame out of 100, about 4 seconds at 25 frames per second.
+
+If no frame can be read there, ffmpeg runs once more from the start, without `-ss`. This happens when a file is cut off or states a wrong length. A file without a length starts at the beginning right away. `-abort_on empty_output` is needed because ffmpeg 5 reports success when it wrote no image.
+
+Scaling comes first so fewer pixels are held in memory. Arguments are passed as an array, never through a shell.
 
 ## 7. Observability
 
@@ -368,7 +374,7 @@ src/
   modules/
     file-system/   Node.file-system.ts, Deadline.file-system.ts, Source.folder.ts
     scanner/       Video.scanner.ts, Scan.service.ts, Watch.service.ts
-    thumbnail/     Thumbnail.processor.ts, Thumbnail.generator.ts, Ffmpeg.process.ts
+    thumbnail/     Thumbnail.processor.ts, Thumbnail.generator.ts, Thumbnail.process.ts, Ffmpeg.process.ts
     storage/       Local.storage.ts, S3.storage.ts, Deadline.storage.ts
     queue/         Memory.queue.ts, BullMq.producer.ts, BullMq.consumer.ts
     catalog/       Catalog.schema.ts, Video.repository.ts, Attempt.repository.ts, Prune.service.ts

@@ -3,21 +3,30 @@ import type { ChildProcess } from 'node:child_process'
 
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 import type ThumbnailProcessInterface from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
-import type { StartThumbnailProcess } from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
 
-const MAX_STDERR_LENGTH = 4_096
-const KILLED_EXIT_CODE = 137
+const MAX_OUTPUT_LENGTH = 4_096
+
+export const KILLED_EXIT_CODE = 137
+
+export type FfmpegPaths = {
+  ffmpegPath: string
+  ffprobePath: string
+}
 
 export default class FfmpegProcess implements ThumbnailProcessInterface {
   private readonly process: ChildProcess
   private readonly completion: Promise<number>
+  private stdout = ''
   private stderr = ''
 
-  constructor(ffmpegPath: string, parameters: string[]) {
+  constructor(executablePath: string, parameters: string[]) {
     // Without "detached", Ctrl+C in a terminal also stops ffmpeg, and the active videos would count as failed.
-    this.process = spawn(ffmpegPath, parameters, { stdio: ['ignore', 'ignore', 'pipe'], detached: true })
+    this.process = spawn(executablePath, parameters, { stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+    this.process.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
+      this.stdout = (this.stdout + chunk).slice(-MAX_OUTPUT_LENGTH)
+    })
     this.process.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
-      this.stderr = (this.stderr + chunk).slice(-MAX_STDERR_LENGTH)
+      this.stderr = (this.stderr + chunk).slice(-MAX_OUTPUT_LENGTH)
     })
 
     this.completion = new Promise((resolve, reject) => {
@@ -36,34 +45,22 @@ export default class FfmpegProcess implements ThumbnailProcessInterface {
     return await this.completion
   }
 
+  public getStdout() {
+    return this.stdout
+  }
+
   public getStderr() {
     return this.stderr
   }
 }
 
-const createParameters = (videoPath: string, outputPath: string) => [
-  '-nostdin',
-  '-loglevel',
-  'error',
-  '-y',
-  '-i',
-  `file:${videoPath}`,
-  '-vf',
-  'scale=640:-2,thumbnail',
-  '-frames:v',
-  '1',
-  `file:${outputPath}`,
-]
+const assertExecutable = async (name: string, path: string, setting: string) => {
+  const exitCode = await new FfmpegProcess(path, ['-version']).waitForCompletion().catch(() => null)
 
-export const createFfmpegStarter =
-  (ffmpegPath: string): StartThumbnailProcess =>
-  (videoPath, outputPath) =>
-    new FfmpegProcess(ffmpegPath, createParameters(videoPath, outputPath))
+  if (exitCode !== 0) throw new ConfigurationException(`Cannot run ${name} at "${path}". Install it, or set ${setting}`)
+}
 
-export const assertFfmpegAvailable = async (ffmpegPath: string) => {
-  const exitCode = await new FfmpegProcess(ffmpegPath, ['-version']).waitForCompletion().catch(() => null)
-
-  if (exitCode !== 0) {
-    throw new ConfigurationException(`Cannot run ffmpeg at "${ffmpegPath}". Install it, or set FFMPEG_PATH`)
-  }
+export const assertFfmpegAvailable = async ({ ffmpegPath, ffprobePath }: FfmpegPaths) => {
+  await assertExecutable('ffmpeg', ffmpegPath, 'FFMPEG_PATH')
+  await assertExecutable('ffprobe', ffprobePath, 'FFPROBE_PATH')
 }

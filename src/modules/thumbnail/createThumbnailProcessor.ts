@@ -9,9 +9,9 @@ import type { Catalog } from '#src/modules/catalog/openCatalog'
 import type FileSystemInterface from '#src/modules/file-system/interfaces/FileSystem.interface'
 import SourceFolder from '#src/modules/file-system/Source.folder'
 import type ThumbnailStorageInterface from '#src/modules/storage/interfaces/ThumbnailStorage.interface'
-import { createFfmpegStarter } from '#src/modules/thumbnail/Ffmpeg.process'
 import type ProcessingObserverInterface from '#src/modules/thumbnail/interfaces/ProcessingObserver.interface'
 import ThumbnailGenerator from '#src/modules/thumbnail/Thumbnail.generator'
+import { createFfmpegStarter } from '#src/modules/thumbnail/Thumbnail.process'
 import ThumbnailProcessor from '#src/modules/thumbnail/Thumbnail.processor'
 
 const MAX_UNFINISHED_ATTEMPTS = 3
@@ -36,7 +36,7 @@ export const createThumbnailProcessor = ({ config, sourceDir, catalog, ...depend
       attempts: catalog.attempts,
       source: new SourceFolder(dependencies.fileSystem, sourceDir),
       lock: new ExclusiveLock(),
-      generator: new ThumbnailGenerator(createFfmpegStarter(config.ffmpegPath), dependencies.stuck, {
+      generator: new ThumbnailGenerator(createFfmpegStarter(config), dependencies.stuck, {
         timeoutMs: config.timeoutMs,
         killGraceMs: KILL_GRACE_MS,
       }),

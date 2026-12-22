@@ -138,7 +138,7 @@ const createTask =
 
     watchStuckOperations(stuck)
 
-    await assertFfmpegAvailable(config.ffmpegPath)
+    await assertFfmpegAvailable(config)
     await assertRedisAvailable(redisUrl)
 
     const catalog = await openCatalog(config)

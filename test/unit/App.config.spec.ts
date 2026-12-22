@@ -15,6 +15,7 @@ describe('loadConfig', () => {
       databaseUrl: undefined,
       redisUrl: undefined,
       ffmpegPath: 'ffmpeg',
+      ffprobePath: 'ffprobe',
       concurrency: Math.min(32, Math.max(1, Math.floor(availableParallelism() / 2))),
       timeoutMs: 120_000,
       logLevel: 'info',

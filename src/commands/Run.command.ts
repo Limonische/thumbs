@@ -164,7 +164,7 @@ const createTask =
 
     watchStuckOperations(stuck)
 
-    await assertFfmpegAvailable(config.ffmpegPath)
+    await assertFfmpegAvailable(config)
     await new SourceFolder(fileSystem, sourceDir).assertReadable()
 
     const catalog = await openCatalog(config)

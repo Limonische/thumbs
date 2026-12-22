@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -10,15 +10,23 @@ import ConfigurationException from '#src/common/exceptions/Configuration.excepti
 import PermanentException from '#src/common/exceptions/Permanent.exception'
 import StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
 import GenerationTimeoutException from '#src/modules/thumbnail/exceptions/GenerationTimeout.exception'
-import { assertFfmpegAvailable, createFfmpegStarter } from '#src/modules/thumbnail/Ffmpeg.process'
+import { assertFfmpegAvailable } from '#src/modules/thumbnail/Ffmpeg.process'
 import ThumbnailGenerator from '#src/modules/thumbnail/Thumbnail.generator'
+import { createFfmpegStarter } from '#src/modules/thumbnail/Thumbnail.process'
 import {
   createAudio,
   createCorruptVideo,
   createTruncatedVideo,
   createVideo,
+  createVideoWithIntro,
+  createVideoWithoutDuration,
+  createVideoWithWrongDuration,
   getImageSize,
+  getMainColor,
 } from '#test/integration/createSamples'
+import { FAKE_FFMPEG_PATH } from '#test/integration/runCli'
+
+const PATHS = { ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe' }
 
 const { signal } = new AbortController()
 
@@ -36,7 +44,7 @@ describe.concurrent('ffmpeg', () => {
   const createGenerator = (timeoutMs = 30_000) => {
     const stuck = new StuckOperationsTracker(4)
 
-    return new ThumbnailGenerator(createFfmpegStarter('ffmpeg'), stuck, { timeoutMs, killGraceMs: 5_000 })
+    return new ThumbnailGenerator(createFfmpegStarter(PATHS), stuck, { timeoutMs, killGraceMs: 5_000 })
   }
 
   it.each([
@@ -53,6 +61,46 @@ describe.concurrent('ffmpeg', () => {
 
     expect(await getImageSize(thumbnail.filePath)).toEqual({ codec: 'mjpeg', width: 640, height })
     await thumbnail.dispose()
+  })
+
+  it('picks a frame after the intro', async () => {
+    const path = join(folder, 'intro.mp4')
+
+    await createVideoWithIntro(path, 5, 60)
+
+    const thumbnail = await createGenerator().generate(path, signal)
+
+    expect(await getMainColor(thumbnail.filePath)).toBe('blue')
+    await thumbnail.dispose()
+  })
+
+  it.each<[string, (path: string) => Promise<void>]>([
+    ['ends long before its stated duration', createVideoWithWrongDuration],
+    ['does not state its duration', createVideoWithoutDuration],
+    ['has a single frame', path => createVideo(path, { duration: 0.04 })],
+  ])('creates a thumbnail for a video that %s', async (name, create) => {
+    const path = join(folder, `${name}.mkv`)
+
+    await create(path)
+
+    const thumbnail = await createGenerator().generate(path, signal)
+
+    expect(await getImageSize(thumbnail.filePath)).toMatchObject({ width: 640 })
+    await thumbnail.dispose()
+  })
+
+  it('does not start ffmpeg after it was killed while reading the duration', async () => {
+    const outputPath = join(folder, 'killed.jpg')
+    const probePath = join(folder, 'slow-ffprobe.sh')
+
+    await writeFile(probePath, '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 })
+
+    const process = createFfmpegStarter({ ffmpegPath: FAKE_FFMPEG_PATH, ffprobePath: probePath })('a.mp4', outputPath)
+
+    process.kill()
+
+    expect(await process.waitForCompletion()).toBe(137)
+    await expect(access(outputPath)).rejects.toThrow()
   })
 
   it.each<[string, (path: string) => Promise<void>]>([
@@ -84,14 +132,14 @@ describe.concurrent('ffmpeg', () => {
   it('survives when no file handles are left to start a process', async () => {
     const script = `
       import { openSync } from 'node:fs'
-      import { createFfmpegStarter } from '#src/modules/thumbnail/Ffmpeg.process'
+      import { createFfmpegStarter } from '#src/modules/thumbnail/Thumbnail.process'
 
       process.stdout.write('')
 
       try {
         for (;;) openSync('/dev/null', 'r')
       } catch {
-        await createFfmpegStarter('ffmpeg')('a.mp4', 'a.jpg').waitForCompletion().catch(error => {
+        await createFfmpegStarter({ ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe' })('a.mp4', 'a.jpg').waitForCompletion().catch(error => {
           console.log(error.code)
         })
       }
@@ -107,9 +155,10 @@ describe.concurrent('ffmpeg', () => {
     await expect(running).resolves.toMatchObject({ stdout: 'EMFILE\n' })
   })
 
-  it('checks that ffmpeg is installed', async () => {
-    await expect(assertFfmpegAvailable('ffmpeg')).resolves.toBeUndefined()
-    await expect(assertFfmpegAvailable('/missing/ffmpeg')).rejects.toThrow(ConfigurationException)
-    await expect(assertFfmpegAvailable('false')).rejects.toThrow(ConfigurationException)
+  it('checks that ffmpeg and ffprobe are installed', async () => {
+    await expect(assertFfmpegAvailable(PATHS)).resolves.toBeUndefined()
+    await expect(assertFfmpegAvailable({ ...PATHS, ffmpegPath: '/missing/ffmpeg' })).rejects.toThrow('FFMPEG_PATH')
+    await expect(assertFfmpegAvailable({ ...PATHS, ffprobePath: '/missing/ffprobe' })).rejects.toThrow('FFPROBE_PATH')
+    await expect(assertFfmpegAvailable({ ...PATHS, ffmpegPath: 'false' })).rejects.toThrow(ConfigurationException)
   })
 })

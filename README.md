@@ -11,7 +11,7 @@ Both can run once or keep watching for new videos. Runs are cheap to repeat, bec
 
 ## Quick start
 
-You need Node 24, pnpm and ffmpeg.
+You need Node 24, pnpm and ffmpeg, which includes ffprobe.
 
 ```sh
 pnpm install
@@ -154,7 +154,8 @@ test/
 
 | Change                 | Where                                                                                                   |
 | ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| Thumbnail size, format | The ffmpeg parameters in `Ffmpeg.process.ts`. For a format, also `createThumbnailKey.ts`                |
+| Which frame is used    | `START_RATIO` and the `thumbnail` filter in `Thumbnail.process.ts`                                      |
+| Thumbnail size, format | The ffmpeg parameters in `Thumbnail.process.ts`. For a format, also `createThumbnailKey.ts`             |
 | Video extensions       | `VIDEO_EXTENSIONS`, or its default in `VideoExtensions.constant.ts`                                     |
 | Permanent errors       | `FfmpegErrors.constant.ts`                                                                              |
 | Another storage        | Implement `ThumbnailStorageInterface`, add it to `createStorage.ts` and its settings to `App.config.ts` |
@@ -187,6 +188,7 @@ The Docker tests start their own containers on random ports and remove them afte
 
 ## Known limits
 
+- The frame comes from one place in the video, about 10% in. If a long black or title scene is there, the thumbnail shows it.
 - A file replaced by one with the same size and modified time is not noticed.
 - A renamed video is processed again, and its old thumbnail stays until `prune`.
 - A deleted video that was never processed stays `pending` in `status` until `prune`.
@@ -204,6 +206,7 @@ The Docker tests start their own containers on random ports and remove them afte
 
 ## Next steps
 
+- **Better frames:** compare a few places in the video, and skip the dark ones.
 - **Several sizes per video:** add the size to the job and the storage key, and let ffmpeg write all of them in one run.
 - **An API or a web page:** `Video.repository.ts` already answers what exists and what failed. Thumbnails can be served from storage directly.
 - **Kubernetes:** the image, health endpoints and `SIGTERM` handling are ready. Scale workers on `thumbnails_waiting`.
