@@ -16,6 +16,11 @@ export type VideoScannerOptions = {
 
 export type UnreadableHandler = (path: string, error: unknown) => void
 
+export type WalkOptions = {
+  onUnreadable: UnreadableHandler
+  signal: AbortSignal
+}
+
 export default class VideoScanner {
   private readonly extensions: Set<string>
   private readonly excludedPaths: Set<string>
@@ -28,14 +33,18 @@ export default class VideoScanner {
     this.excludedPaths = new Set(options.excludedPaths)
   }
 
-  public async *walk(sourceDir: string, onUnreadable: UnreadableHandler): AsyncGenerator<ScannedVideo> {
+  public async *walk(sourceDir: string, { onUnreadable, signal }: WalkOptions): AsyncGenerator<ScannedVideo> {
     const folders = [sourceDir]
 
     for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
+      signal.throwIfAborted()
+
       const subfolders: string[] = []
 
       try {
         for await (const entry of this.fileSystem.listDirectory(folder)) {
+          signal.throwIfAborted()
+
           if (this.isFolderToWalk(entry)) subfolders.push(entry.path)
 
           if (!this.isVideo(entry)) continue
@@ -45,6 +54,8 @@ export default class VideoScanner {
           if (info) yield this.createVideo(info, sourceDir)
         }
       } catch (error) {
+        signal.throwIfAborted()
+
         if (folder === sourceDir) throw new SourceUnreadableException(sourceDir, error)
 
         onUnreadable(relative(sourceDir, folder), error)

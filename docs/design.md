@@ -261,7 +261,7 @@ If Redis is down, workers wait for it. A scan gives up after about 10 seconds: a
 
 ### Shutdown
 
-On `SIGINT` or `SIGTERM`, stop taking jobs and let active ones finish for up to 30 seconds. After that, kill ffmpeg, record the attempt as `interrupted` and hand the job back to the queue, where another worker can take it at once without losing an attempt. The video stays `pending`. An in-process run leaves it for the next run. If Redis is down at that moment, the job returns by itself once its lock expires. The deadline is ours because BullMQ's `close()` has no timeout.
+On `SIGINT` or `SIGTERM`, a scan stops at the next file or folder. Workers stop taking jobs and let active ones finish for up to 30 seconds. After that, they kill ffmpeg, record the attempt as `interrupted` and hand the job back to the queue, where another worker can take it at once without losing an attempt. The video stays `pending`. An in-process run leaves it for the next run. If Redis is down at that moment, the job returns by itself once its lock expires. The deadline is ours because BullMQ's `close()` has no timeout.
 
 Nothing can hold up a shutdown for much longer. A call to storage or the database that is still running after the 30 seconds gets one more second and is then abandoned, so that the interruption can still be recorded. All jobs together get 3 seconds for that, and closing each connection up to 3 more. Without this, an S3 server that accepts connections but never answers would delay the exit by more than a minute, and a container runtime would kill the worker first. Queries that get no answer within a minute count as an outage.
 

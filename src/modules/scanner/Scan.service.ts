@@ -42,16 +42,17 @@ export default class ScanService {
     const summary: ScanSummary = { found: 0, queued: 0, missing: 0, unreadablePaths: [] }
 
     const startedAt = await videos.currentTime()
-    const scannedVideos = scanner.walk(options.sourceDir, (path, error) => {
-      logger.warn({ path, error }, 'Skipped an unreadable path')
-      summary.unreadablePaths.push(path)
+    const scannedVideos = scanner.walk(options.sourceDir, {
+      signal: options.signal,
+      onUnreadable: (path, error) => {
+        logger.warn({ path, error }, 'Skipped an unreadable path')
+        summary.unreadablePaths.push(path)
+      },
     })
 
     let batch: ScannedVideo[] = []
 
     for await (const video of scannedVideos) {
-      options.signal.throwIfAborted()
-
       summary.found++
       batch.push(video)
 
