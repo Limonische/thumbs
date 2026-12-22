@@ -12,7 +12,7 @@ import VideoStatus from '#src/modules/database/VideoStatus.enum.constant'
 import SourceFolder from '#src/modules/file-system/Source.folder'
 import type { AttemptContext } from '#src/modules/queue/JobConsumer.interface'
 import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
-import ExclusiveLock from '#src/modules/resilience/Exclusive.lock'
+import CrashGuard from '#src/modules/resilience/Crash.guard'
 import OutageGuard from '#src/modules/resilience/Outage.guard'
 import OutageTimeoutException from '#src/modules/resilience/OutageTimeout.exception'
 import StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
@@ -64,22 +64,18 @@ describe('ThumbnailService', () => {
   })
 
   const createService = ({ maxWaitMs = Infinity, timeoutMs = 1_000 } = {}) =>
-    new ThumbnailService(
-      {
-        fileSystem,
-        source: new SourceFolder(fileSystem, '/videos'),
-        generator: new ThumbnailGenerator(starter.start, stuck, { timeoutMs, killGraceMs: 100 }),
-        storage,
-        videos: videoRepository,
-        attempts: attemptRepository,
-        lock: new ExclusiveLock(),
-        stuck,
-        outages: new OutageGuard({ maxWaitMs, initialDelayMs: 5, maxDelayMs: 5, interruptGraceMs: 20 }, silentLogger),
-        observer,
-        logger: silentLogger,
-      },
-      { sourceDir: '/videos', maxUnfinishedAttempts: 3 },
-    )
+    new ThumbnailService({
+      sourceFolder: new SourceFolder(fileSystem, '/videos'),
+      generator: new ThumbnailGenerator(starter.start, stuck, { timeoutMs, killGraceMs: 100 }),
+      storage,
+      videos: videoRepository,
+      attempts: attemptRepository,
+      crashes: new CrashGuard(),
+      stuck,
+      outages: new OutageGuard({ maxWaitMs, initialDelayMs: 5, maxDelayMs: 5, interruptGraceMs: 20 }, silentLogger),
+      observer,
+      logger: silentLogger,
+    })
 
   const addVideo = async (path = 'trips/a.mp4') => {
     fileSystem.addFile(`/videos/${path}`)

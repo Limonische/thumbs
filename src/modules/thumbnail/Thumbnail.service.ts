@@ -1,5 +1,3 @@
-import { join } from 'node:path/posix'
-
 import type { Logger } from 'pino'
 
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
@@ -10,12 +8,11 @@ import type { AttemptOutcome, StartedAttempt } from '#src/modules/database/Attem
 import AttemptResult from '#src/modules/database/AttemptResult.enum.constant'
 import type VideoRepository from '#src/modules/database/Video.repository'
 import VideoStatus from '#src/modules/database/VideoStatus.enum.constant'
-import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
 import type SourceFolder from '#src/modules/file-system/Source.folder'
 import { createJobId } from '#src/modules/queue/createJobId'
 import type { AttemptContext, ProcessJob } from '#src/modules/queue/JobConsumer.interface'
 import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
-import type ExclusiveLock from '#src/modules/resilience/Exclusive.lock'
+import type CrashGuard from '#src/modules/resilience/Crash.guard'
 import type OutageGuard from '#src/modules/resilience/Outage.guard'
 import OutageTimeoutException from '#src/modules/resilience/OutageTimeout.exception'
 import type StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
@@ -26,22 +23,16 @@ import type ProcessingObserverInterface from '#src/modules/thumbnail/ProcessingO
 import type ThumbnailGenerator from '#src/modules/thumbnail/Thumbnail.generator'
 
 export type ThumbnailServiceDependencies = {
-  fileSystem: FileSystemInterface
-  source: SourceFolder
+  sourceFolder: SourceFolder
   generator: ThumbnailGenerator
   storage: ThumbnailStorageInterface
   videos: VideoRepository
   attempts: AttemptRepository
-  lock: ExclusiveLock
+  crashes: CrashGuard
   stuck: StuckOperationsTracker
   outages: OutageGuard
   observer: ProcessingObserverInterface
   logger: Logger
-}
-
-export type ThumbnailServiceOptions = {
-  sourceDir: string
-  maxUnfinishedAttempts: number
 }
 
 type JobResult = {
@@ -51,10 +42,7 @@ type JobResult = {
 }
 
 export default class ThumbnailService {
-  constructor(
-    private readonly dependencies: ThumbnailServiceDependencies,
-    private readonly options: ThumbnailServiceOptions,
-  ) {}
+  constructor(private readonly dependencies: ThumbnailServiceDependencies) {}
 
   public readonly process: ProcessJob = async (job, context) => {
     const { observer, stuck, outages, logger } = this.dependencies
@@ -80,13 +68,12 @@ export default class ThumbnailService {
   }
 
   private async processOnce(job: ThumbnailJob, context: AttemptContext): Promise<JobResult> {
-    const { videos, lock, outages } = this.dependencies
-    const { maxUnfinishedAttempts } = this.options
+    const { videos, crashes, outages } = this.dependencies
     const unfinishedAttempts = await outages.run(() => videos.getUnfinishedAttempts(job), context.signal)
 
     if (unfinishedAttempts === null) return { result: AttemptResult.SUPERSEDED, isFinal: true }
 
-    if (unfinishedAttempts >= maxUnfinishedAttempts) {
+    if (crashes.isLimitReached(unfinishedAttempts)) {
       const message = `the worker stopped ${unfinishedAttempts} times while processing this video`
 
       await outages.run(() => videos.fail(job, message), context.signal)
@@ -94,11 +81,7 @@ export default class ThumbnailService {
       return { result: AttemptResult.FAILED, isFinal: true }
     }
 
-    const attempt = () => this.attempt(job, context)
-
-    return unfinishedAttempts === maxUnfinishedAttempts - 1
-      ? await lock.runExclusive(attempt, context.signal)
-      : await lock.runShared(attempt, context.signal)
+    return await crashes.run(unfinishedAttempts, () => this.attempt(job, context), context.signal)
   }
 
   private async attempt(job: ThumbnailJob, context: AttemptContext): Promise<JobResult> {
@@ -142,37 +125,23 @@ export default class ThumbnailService {
   }
 
   private async generate(job: ThumbnailJob, signal: AbortSignal) {
-    const { generator, source } = this.dependencies
+    const { generator, sourceFolder } = this.dependencies
 
     if (!(await this.isCurrent(job))) return null
 
     try {
-      return await generator.generate(this.getVideoPath(job), signal)
+      return await generator.generate(sourceFolder.getPath(job.path), signal)
     } catch (error) {
-      if (!this.isInterruption(error)) await source.assertAvailable()
+      if (!this.isInterruption(error)) await sourceFolder.assertAvailable()
 
       throw error
     }
   }
 
   private async isCurrent(job: ThumbnailJob) {
-    const info = await this.readInfo(job)
+    const info = await this.dependencies.sourceFolder.getFileInfo(job.path)
 
     return info?.size === job.size && info.modifiedAt === job.modifiedAt
-  }
-
-  private async readInfo(job: ThumbnailJob) {
-    const { fileSystem, source } = this.dependencies
-
-    const info = await fileSystem.getFileInfo(this.getVideoPath(job)).catch(async (error: unknown) => {
-      await source.assertAvailable()
-
-      throw error
-    })
-
-    if (!info) await source.assertAvailable()
-
-    return info
   }
 
   private async recordFailure(attempt: StartedAttempt, error: Error, context: AttemptContext): Promise<JobResult> {
@@ -200,10 +169,6 @@ export default class ThumbnailService {
     )
 
     return { result, isFinal, error }
-  }
-
-  private getVideoPath({ path }: ThumbnailJob) {
-    return join(this.options.sourceDir, path)
   }
 
   private createUnrecordedFailure(error: Error, { isLastAttempt }: AttemptContext): JobResult {

@@ -1,3 +1,5 @@
+import { join } from 'node:path/posix'
+
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
 import SourceUnreadableException from '#src/modules/file-system/SourceUnreadable.exception'
@@ -7,6 +9,22 @@ export default class SourceFolder {
     private readonly fileSystem: FileSystemInterface,
     private readonly path: string,
   ) {}
+
+  public getPath(videoPath: string) {
+    return join(this.path, videoPath)
+  }
+
+  public async getFileInfo(videoPath: string) {
+    const info = await this.fileSystem.getFileInfo(this.getPath(videoPath)).catch(async (error: unknown) => {
+      await this.assertAvailable()
+
+      throw error
+    })
+
+    if (!info) await this.assertAvailable()
+
+    return info
+  }
 
   public async assertReadable() {
     try {

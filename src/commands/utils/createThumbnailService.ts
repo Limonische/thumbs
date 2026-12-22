@@ -1,6 +1,6 @@
 import type { Services } from '#src/commands/utils/createServices'
 import type { OpenDatabase } from '#src/modules/database/openDatabase'
-import ExclusiveLock from '#src/modules/resilience/Exclusive.lock'
+import CrashGuard from '#src/modules/resilience/Crash.guard'
 import type OutageGuard from '#src/modules/resilience/Outage.guard'
 import { createFfmpegStarter } from '#src/modules/thumbnail/BestFrame.process'
 import type ProcessingObserverInterface from '#src/modules/thumbnail/ProcessingObserver.interface'
@@ -8,7 +8,6 @@ import ThumbnailGenerator from '#src/modules/thumbnail/Thumbnail.generator'
 import ThumbnailService from '#src/modules/thumbnail/Thumbnail.service'
 
 const KILL_GRACE_MS = 5_000
-const MAX_UNFINISHED_ATTEMPTS = 3
 const SEARCH_SHARE_OF_TIMEOUT = 0.25
 
 export type CreateThumbnailServiceOptions = Services & {
@@ -19,9 +18,7 @@ export type CreateThumbnailServiceOptions = Services & {
 
 export const createThumbnailService = ({
   config,
-  sourceDir,
   sourceFolder,
-  fileSystem,
   storage,
   stuck,
   logger,
@@ -35,20 +32,16 @@ export const createThumbnailService = ({
     killGraceMs: KILL_GRACE_MS,
   })
 
-  return new ThumbnailService(
-    {
-      fileSystem,
-      source: sourceFolder,
-      generator,
-      storage,
-      videos: database.videos,
-      attempts: database.attempts,
-      lock: new ExclusiveLock(),
-      stuck,
-      outages,
-      observer,
-      logger,
-    },
-    { sourceDir, maxUnfinishedAttempts: MAX_UNFINISHED_ATTEMPTS },
-  )
+  return new ThumbnailService({
+    sourceFolder,
+    generator,
+    storage,
+    videos: database.videos,
+    attempts: database.attempts,
+    crashes: new CrashGuard(),
+    stuck,
+    outages,
+    observer,
+    logger,
+  })
 }
