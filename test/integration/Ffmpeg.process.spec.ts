@@ -8,11 +8,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 import PermanentException from '#src/common/exceptions/Permanent.exception'
-import StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
+import StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
+import { createFfmpegStarter } from '#src/modules/thumbnail/BestFrame.process'
 import { assertFfmpegAvailable } from '#src/modules/thumbnail/Ffmpeg.process'
 import GenerationTimeoutException from '#src/modules/thumbnail/GenerationTimeout.exception'
 import ThumbnailGenerator from '#src/modules/thumbnail/Thumbnail.generator'
-import { createFfmpegStarter } from '#src/modules/thumbnail/Thumbnail.process'
 import type { Scene } from '#test/integration/createSamples'
 import {
   createAudio,
@@ -238,7 +238,7 @@ describe.concurrent('ffmpeg', () => {
   it('survives when no file handles are left to start a process', async () => {
     const script = `
       import { openSync } from 'node:fs'
-      import { createFfmpegStarter } from '#src/modules/thumbnail/Thumbnail.process'
+      import { createFfmpegStarter } from '#src/modules/thumbnail/BestFrame.process'
 
       process.stdout.write('')
 

@@ -3,12 +3,12 @@ import { join } from 'node:path'
 
 import type { AppConfig } from '#src/common/App.config'
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
-import AttemptRepository from '#src/modules/catalog/Attempt.repository'
-import SourceRepository from '#src/modules/catalog/Source.repository'
-import VideoRepository from '#src/modules/catalog/Video.repository'
-import type { DatabaseConnection } from '#src/modules/database/createDatabase'
-import { createDatabase } from '#src/modules/database/createDatabase'
+import AttemptRepository from '#src/modules/database/Attempt.repository'
+import type { DatabaseConnection } from '#src/modules/database/connectToDatabase'
+import { connectToDatabase } from '#src/modules/database/connectToDatabase'
 import DatabaseLock from '#src/modules/database/Database.lock'
+import SourceRepository from '#src/modules/database/Source.repository'
+import VideoRepository from '#src/modules/database/Video.repository'
 
 const assertDatabaseExists = async (dataDir: string) => {
   try {
@@ -22,7 +22,7 @@ const openEmbeddedDatabase = async (dataDir: string): Promise<DatabaseConnection
   const lock = await DatabaseLock.acquire(dataDir)
 
   try {
-    const connection = await createDatabase({ dataDir: join(dataDir, 'database') })
+    const connection = await connectToDatabase({ dataDir: join(dataDir, 'database') })
 
     await connection.migrate()
 
@@ -40,10 +40,10 @@ const openEmbeddedDatabase = async (dataDir: string): Promise<DatabaseConnection
   }
 }
 
-export const openCatalog = async ({ databaseUrl, dataDir }: AppConfig, { mustExist = false } = {}) => {
+export const openDatabase = async ({ databaseUrl, dataDir }: AppConfig, { mustExist = false } = {}) => {
   if (mustExist && !databaseUrl) await assertDatabaseExists(dataDir)
 
-  const connection = databaseUrl ? await createDatabase({ databaseUrl }) : await openEmbeddedDatabase(dataDir)
+  const connection = databaseUrl ? await connectToDatabase({ databaseUrl }) : await openEmbeddedDatabase(dataDir)
 
   return {
     connection,
@@ -53,4 +53,4 @@ export const openCatalog = async ({ databaseUrl, dataDir }: AppConfig, { mustExi
   }
 }
 
-export type Catalog = Awaited<ReturnType<typeof openCatalog>>
+export type OpenDatabase = Awaited<ReturnType<typeof openDatabase>>

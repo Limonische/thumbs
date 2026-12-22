@@ -1,6 +1,6 @@
 import type { AppConfig } from '#src/common/App.config'
-import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
-import { FILE_SYSTEM_DEADLINE_MS } from '#src/common/services/StuckOperations.tracker'
+import type StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
+import { FILE_SYSTEM_DEADLINE_MS } from '#src/modules/resilience/StuckOperations.tracker'
 import DeadlineStorage from '#src/modules/storage/Deadline.storage'
 import LocalStorage from '#src/modules/storage/Local.storage'
 import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorage.interface'

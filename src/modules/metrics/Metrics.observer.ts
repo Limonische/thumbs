@@ -1,8 +1,8 @@
 import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from '@prometheus-io/client'
 
-import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
 import { withDeadline } from '#src/common/utils/waiting'
-import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
+import AttemptResult from '#src/modules/database/AttemptResult.enum.constant'
+import type StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
 import type ProcessingObserverInterface from '#src/modules/thumbnail/ProcessingObserver.interface'
 import type { JobDetails } from '#src/modules/thumbnail/ProcessingObserver.interface'
 

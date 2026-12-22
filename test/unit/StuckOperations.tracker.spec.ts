@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import FrozenOperationException from '#src/common/exceptions/FrozenOperation.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
+import StuckOperationException from '#src/modules/resilience/StuckOperation.exception'
+import StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
 
 it('is unavailable at the limit and recovers when operations settle', async () => {
   const stuck = new StuckOperationsTracker(2)
@@ -48,7 +48,7 @@ describe('runWithin', () => {
 
     await freeze('/videos/trips')
 
-    await expect(stuck.runWithin(30_000, '/videos/trips', operation)).rejects.toThrow(FrozenOperationException)
+    await expect(stuck.runWithin(30_000, '/videos/trips', operation)).rejects.toThrow(StuckOperationException)
     expect(operation).not.toHaveBeenCalled()
     expect(stuck.count).toBe(1)
     await expect(stuck.runWithin(30_000, '/videos/other', operation)).resolves.toBe('content')
@@ -60,7 +60,7 @@ describe('runWithin', () => {
     await freeze('/videos/a')
     await freeze('/videos/b')
 
-    await expect(stuck.runWithin(30_000, '/videos/c', operation)).rejects.toThrow(FrozenOperationException)
+    await expect(stuck.runWithin(30_000, '/videos/c', operation)).rejects.toThrow(StuckOperationException)
     expect(operation).not.toHaveBeenCalled()
   })
 

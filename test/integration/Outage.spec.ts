@@ -6,9 +6,9 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { ListObjectsV2Command } from '@aws-sdk/client-s3'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
-import { attempts } from '#src/modules/catalog/Catalog.schema'
-import { createDatabase } from '#src/modules/database/createDatabase'
+import AttemptResult from '#src/modules/database/AttemptResult.enum.constant'
+import { connectToDatabase } from '#src/modules/database/connectToDatabase'
+import { attempts } from '#src/modules/database/Database.schema'
 import type { StartedS3 } from '#test/containers'
 import { S3_CREDENTIALS, startS3 } from '#test/containers'
 import { createProxy } from '#test/integration/createProxy'
@@ -59,7 +59,7 @@ describe('storage outage', () => {
     })
 
   const listAttempts = async () => {
-    const connection = await createDatabase({ dataDir: join(folder, '.thumbs', 'database') })
+    const connection = await connectToDatabase({ dataDir: join(folder, '.thumbs', 'database') })
     const records = await connection.database.select().from(attempts)
 
     await connection.close()

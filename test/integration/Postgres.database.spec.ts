@@ -5,11 +5,11 @@ import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import VideoRepository from '#src/modules/catalog/Video.repository'
-import { createDatabase } from '#src/modules/database/createDatabase'
+import { connectToDatabase } from '#src/modules/database/connectToDatabase'
 import { withDatabaseErrors } from '#src/modules/database/toDatabaseError'
+import VideoRepository from '#src/modules/database/Video.repository'
 import { startPostgres } from '#test/containers'
-import { describeCatalog } from '#test/contract/describeCatalog'
+import { describeDatabase } from '#test/contract/describeDatabase'
 import { createTestDatabase } from '#test/fakes/createTestDatabase'
 
 describe('Postgres', () => {
@@ -23,11 +23,11 @@ describe('Postgres', () => {
     await container.stop()
   })
 
-  describeCatalog('Postgres', () => createTestDatabase(container.getConnectionUri()))
+  describeDatabase('Postgres', () => createTestDatabase(container.getConnectionUri()))
 
   it('reports a dropped connection as an outage and recovers', async () => {
     const connection = await createTestDatabase(container.getConnectionUri())
-    const blocker = await createDatabase({ databaseUrl: container.getConnectionUri() })
+    const blocker = await connectToDatabase({ databaseUrl: container.getConnectionUri() })
     const videos = new VideoRepository(connection.database)
 
     await blocker.database.transaction(async transaction => {
@@ -53,7 +53,7 @@ describe('Postgres', () => {
 
   it('survives losing its connection between two queries of a transaction', async () => {
     const connection = await createTestDatabase(container.getConnectionUri())
-    const other = await createDatabase({ databaseUrl: container.getConnectionUri() })
+    const other = await connectToDatabase({ databaseUrl: container.getConnectionUri() })
 
     const interruptedTransaction = withDatabaseErrors(() =>
       connection.database.transaction(async transaction => {
@@ -71,7 +71,7 @@ describe('Postgres', () => {
   })
 
   it('reports a query that is never answered as an outage, and closes all the same', async () => {
-    const connection = await createDatabase({ databaseUrl: container.getConnectionUri(), queryTimeoutMs: 200 })
+    const connection = await connectToDatabase({ databaseUrl: container.getConnectionUri(), queryTimeoutMs: 200 })
     const query = withDatabaseErrors(() => connection.database.execute(sql`select pg_sleep(20)`))
 
     await expect(query).rejects.toThrow(UnavailableException)
@@ -85,7 +85,7 @@ describe('Postgres', () => {
   })
 
   it('reports an unreachable server as an outage', async () => {
-    const connection = await createDatabase({ databaseUrl: 'postgres://user:password@127.0.0.1:1/thumbs' })
+    const connection = await connectToDatabase({ databaseUrl: 'postgres://user:password@127.0.0.1:1/thumbs' })
 
     await expect(connection.ping()).rejects.toThrow(UnavailableException)
     await expect(connection.migrate()).rejects.toThrow(UnavailableException)

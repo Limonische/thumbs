@@ -1,26 +1,26 @@
 import type { Logger } from 'pino'
 
 import type { AppConfig } from '#src/common/App.config'
-import ExclusiveLock from '#src/common/services/Exclusive.lock'
-import type OutageGuard from '#src/common/services/Outage.guard'
-import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
-import type { Catalog } from '#src/modules/catalog/openCatalog'
+import type { OpenDatabase } from '#src/modules/database/openDatabase'
 import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
 import SourceFolder from '#src/modules/file-system/Source.folder'
+import ExclusiveLock from '#src/modules/resilience/Exclusive.lock'
+import type OutageGuard from '#src/modules/resilience/Outage.guard'
+import type StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
 import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorage.interface'
+import { createFfmpegStarter } from '#src/modules/thumbnail/BestFrame.process'
 import type ProcessingObserverInterface from '#src/modules/thumbnail/ProcessingObserver.interface'
 import ThumbnailGenerator from '#src/modules/thumbnail/Thumbnail.generator'
-import { createFfmpegStarter } from '#src/modules/thumbnail/Thumbnail.process'
-import ThumbnailProcessor from '#src/modules/thumbnail/Thumbnail.processor'
+import ThumbnailService from '#src/modules/thumbnail/Thumbnail.service'
 
 const KILL_GRACE_MS = 5_000
 const MAX_UNFINISHED_ATTEMPTS = 3
 const SEARCH_SHARE_OF_TIMEOUT = 0.25
 
-export type CreateProcessorOptions = {
+export type CreateThumbnailServiceOptions = {
   config: AppConfig
   sourceDir: string
-  catalog: Catalog
+  database: OpenDatabase
   fileSystem: FileSystemInterface
   storage: ThumbnailStorageInterface
   stuck: StuckOperationsTracker
@@ -29,12 +29,17 @@ export type CreateProcessorOptions = {
   logger: Logger
 }
 
-export const createThumbnailProcessor = ({ config, sourceDir, catalog, ...dependencies }: CreateProcessorOptions) =>
-  new ThumbnailProcessor(
+export const createThumbnailService = ({
+  config,
+  sourceDir,
+  database,
+  ...dependencies
+}: CreateThumbnailServiceOptions) =>
+  new ThumbnailService(
     {
       ...dependencies,
-      videos: catalog.videos,
-      attempts: catalog.attempts,
+      videos: database.videos,
+      attempts: database.attempts,
       source: new SourceFolder(dependencies.fileSystem, sourceDir),
       lock: new ExclusiveLock(),
       generator: new ThumbnailGenerator(

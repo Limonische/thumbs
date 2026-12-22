@@ -1,7 +1,7 @@
 import type { Logger } from 'pino'
 
 import type { AppConfig } from '#src/common/App.config'
-import type { Catalog } from '#src/modules/catalog/openCatalog'
+import type { OpenDatabase } from '#src/modules/database/openDatabase'
 import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
 import type JobProducerInterface from '#src/modules/queue/JobProducer.interface'
 import ScanService from '#src/modules/scanner/Scan.service'
@@ -20,7 +20,7 @@ export type CreateScanOptions = {
   config: AppConfig
   sourceDir: string
   flags: ScanFlags
-  catalog: Catalog
+  database: OpenDatabase
   fileSystem: FileSystemInterface
   storage: ThumbnailStorageInterface
   producer: JobProducerInterface
@@ -32,7 +32,7 @@ export const createScan = ({
   config,
   sourceDir,
   flags,
-  catalog,
+  database,
   fileSystem,
   signal,
   ...services
@@ -42,7 +42,7 @@ export const createScan = ({
     excludedPaths: [config.dataDir, ...(config.storage.driver === 'local' ? [config.storage.outputDir] : [])],
     settleMs: config.settleMs ?? (flags.watch ? WATCH_SETTLE_MS : 0),
   })
-  const scanService = new ScanService({ ...services, scanner, videos: catalog.videos })
+  const scanService = new ScanService({ ...services, scanner, videos: database.videos })
 
   return async () => {
     const summary = await scanService.scan({ sourceDir, verify: flags.verify, signal })

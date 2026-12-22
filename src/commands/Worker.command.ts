@@ -12,12 +12,10 @@ import type { AppConfig } from '#src/common/App.config'
 import { requireRedisUrl, requireSourceDir } from '#src/common/App.config'
 import { createLogger } from '#src/common/createLogger'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
-import OutageGuard from '#src/common/services/Outage.guard'
-import StuckOperationsTracker, { FILE_SYSTEM_DEADLINE_MS } from '#src/common/services/StuckOperations.tracker'
 import { delay } from '#src/common/utils/waiting'
-import type { Source } from '#src/modules/catalog/Catalog.schema'
-import type { Catalog } from '#src/modules/catalog/openCatalog'
-import { openCatalog } from '#src/modules/catalog/openCatalog'
+import type { Source } from '#src/modules/database/Database.schema'
+import type { OpenDatabase } from '#src/modules/database/openDatabase'
+import { openDatabase } from '#src/modules/database/openDatabase'
 import DeadlineFileSystem from '#src/modules/file-system/Deadline.file-system'
 import NodeFileSystem from '#src/modules/file-system/Node.file-system'
 import MetricsObserver from '#src/modules/metrics/Metrics.observer'
@@ -26,8 +24,10 @@ import BullMqConsumer from '#src/modules/queue/BullMq.consumer'
 import BullMqProducer from '#src/modules/queue/BullMq.producer'
 import { MAX_ATTEMPTS, RETRY_BACKOFF_MS } from '#src/modules/queue/Queue.constant'
 import { assertRedisAvailable } from '#src/modules/queue/Redis.connection'
+import OutageGuard from '#src/modules/resilience/Outage.guard'
+import StuckOperationsTracker, { FILE_SYSTEM_DEADLINE_MS } from '#src/modules/resilience/StuckOperations.tracker'
 import { createStorage } from '#src/modules/storage/createStorage'
-import { createThumbnailProcessor } from '#src/modules/thumbnail/createThumbnailProcessor'
+import { createThumbnailService } from '#src/modules/thumbnail/createThumbnailService'
 import { assertFfmpegAvailable } from '#src/modules/thumbnail/Ffmpeg.process'
 
 const FIRST_SCAN_POLL_MS = 1_000
@@ -36,12 +36,12 @@ type WorkerServices = {
   config: AppConfig
   redisUrl: string
   source: Source
-  catalog: Catalog
+  database: OpenDatabase
   stuck: StuckOperationsTracker
   logger: Logger
 }
 
-const waitForFirstScan = async ({ sources }: Catalog, sourceDir: string, logger: Logger, signal: AbortSignal) => {
+const waitForFirstScan = async ({ sources }: OpenDatabase, sourceDir: string, logger: Logger, signal: AbortSignal) => {
   let source = await sources.find(sourceDir)
 
   if (!source) logger.info({ sourceDir }, 'Waiting for the first scan')
@@ -55,7 +55,7 @@ const waitForFirstScan = async ({ sources }: Catalog, sourceDir: string, logger:
 }
 
 const processQueue = async (
-  { config, redisUrl, source, catalog, stuck, logger }: WorkerServices,
+  { config, redisUrl, source, database, stuck, logger }: WorkerServices,
   signal: AbortSignal,
 ) => {
   const { libraryId, path: sourceDir } = source
@@ -82,16 +82,16 @@ const processQueue = async (
   })
   const metricsServer = new MetricsServer(observer, {
     redis: () => consumer.ping(),
-    database: () => catalog.connection.ping(),
+    database: () => database.connection.ping(),
     outage: () => outages.assertAvailable(),
     stuck: () => stuck.assertAvailable(),
   })
 
   try {
-    const { process: processJob } = createThumbnailProcessor({
+    const { process: processJob } = createThumbnailService({
       config,
       sourceDir,
-      catalog,
+      database,
       fileSystem: new DeadlineFileSystem(new NodeFileSystem(), stuck, FILE_SYSTEM_DEADLINE_MS),
       storage: await createStorage(config, stuck),
       stuck,
@@ -126,16 +126,16 @@ const createTask =
     await assertFfmpegAvailable(config)
     await assertRedisAvailable(redisUrl)
 
-    const catalog = await openCatalog(config)
+    const database = await openDatabase(config)
 
     try {
-      const source = await waitForFirstScan(catalog, sourceDir, logger, signal)
+      const source = await waitForFirstScan(database, sourceDir, logger, signal)
 
-      await processQueue({ config, redisUrl, source, catalog, stuck, logger }, signal)
+      await processQueue({ config, redisUrl, source, database, stuck, logger }, signal)
     } catch (error) {
       if (!(error instanceof InterruptedException)) throw error
     } finally {
-      await catalog.connection.close()
+      await database.connection.close()
     }
 
     logger.info('Stopped')

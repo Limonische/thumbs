@@ -5,10 +5,10 @@ import type { ConfigFlags } from '#src/commands/utils/readConfig'
 import { addDataOption, readConfig } from '#src/commands/utils/readConfig'
 import { runCommand } from '#src/commands/utils/runCommand'
 import { formatCount } from '#src/common/utils/formatCount'
-import { openCatalog } from '#src/modules/catalog/openCatalog'
+import { openDatabase } from '#src/modules/database/openDatabase'
 
 const retryFailed = (flags: ConfigFlags) => async () => {
-  const { videos, connection } = await openCatalog(readConfig(flags), { mustExist: true })
+  const { videos, connection } = await openDatabase(readConfig(flags), { mustExist: true })
 
   try {
     const count = await videos.retryFailed()

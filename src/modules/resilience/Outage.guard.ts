@@ -1,8 +1,8 @@
 import type { Logger } from 'pino'
 
-import OutageException from '#src/common/exceptions/Outage.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import { abortable, delay, settlesWithin } from '#src/common/utils/waiting'
+import OutageTimeoutException from '#src/modules/resilience/OutageTimeout.exception'
 
 export type OutageGuardOptions = {
   maxWaitMs: number
@@ -83,7 +83,7 @@ export default class OutageGuard {
     let error = firstError
 
     for (let delayMs = this.options.initialDelayMs; ; delayMs = Math.min(delayMs * 2, this.options.maxDelayMs)) {
-      if (Date.now() >= deadline) throw new OutageException(error)
+      if (Date.now() >= deadline) throw new OutageTimeoutException(error)
 
       await delay(delayMs, signal)
 

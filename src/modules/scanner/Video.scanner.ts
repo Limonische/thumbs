@@ -1,6 +1,6 @@
 import { extname, relative } from 'node:path/posix'
 
-import type { VideoFile } from '#src/modules/catalog/Video.repository'
+import type { VideoFile } from '#src/modules/database/Video.repository'
 import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
 import type { DirectoryEntry, FileInfo } from '#src/modules/file-system/FileSystem.interface'
 import SourceUnreadableException from '#src/modules/file-system/SourceUnreadable.exception'

@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm'
 import { bigint, check, index, integer, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
-import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
-import VideoStatus from '#src/modules/catalog/VideoStatus.enum.constant'
+import AttemptResult from '#src/modules/database/AttemptResult.enum.constant'
+import VideoStatus from '#src/modules/database/VideoStatus.enum.constant'
 
 export const videoStatus = pgEnum('videoStatus', VideoStatus)
 

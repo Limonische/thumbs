@@ -7,14 +7,14 @@ import type { CommandContext } from '#src/commands/utils/runCommand'
 import { runCommand } from '#src/commands/utils/runCommand'
 import { requireSourceDir } from '#src/common/App.config'
 import { createLogger } from '#src/common/createLogger'
-import StuckOperationsTracker, { FILE_SYSTEM_DEADLINE_MS } from '#src/common/services/StuckOperations.tracker'
 import { formatCount } from '#src/common/utils/formatCount'
-import { openCatalog } from '#src/modules/catalog/openCatalog'
-import type { PruneSummary } from '#src/modules/catalog/Prune.service'
-import PruneService from '#src/modules/catalog/Prune.service'
+import { openDatabase } from '#src/modules/database/openDatabase'
 import DeadlineFileSystem from '#src/modules/file-system/Deadline.file-system'
 import NodeFileSystem from '#src/modules/file-system/Node.file-system'
 import SourceFolder from '#src/modules/file-system/Source.folder'
+import type { PruneSummary } from '#src/modules/prune/Prune.service'
+import PruneService from '#src/modules/prune/Prune.service'
+import StuckOperationsTracker, { FILE_SYSTEM_DEADLINE_MS } from '#src/modules/resilience/StuckOperations.tracker'
 import { createStorage } from '#src/modules/storage/createStorage'
 
 type PruneFlags = ConfigFlags & {
@@ -69,7 +69,7 @@ const prune =
     const sourceDir = requireSourceDir(config)
     const stuck = new StuckOperationsTracker(config.concurrency)
     const fileSystem = new DeadlineFileSystem(new NodeFileSystem(), stuck, FILE_SYSTEM_DEADLINE_MS)
-    const { videos, sources, connection } = await openCatalog(config, { mustExist: true })
+    const { videos, sources, connection } = await openDatabase(config, { mustExist: true })
 
     watchStuckOperations(stuck)
 

@@ -1,9 +1,9 @@
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { videos } from '#src/modules/catalog/Catalog.schema'
-import VideoRepository from '#src/modules/catalog/Video.repository'
-import VideoStatus from '#src/modules/catalog/VideoStatus.enum.constant'
+import { videos } from '#src/modules/database/Database.schema'
+import VideoRepository from '#src/modules/database/Video.repository'
+import VideoStatus from '#src/modules/database/VideoStatus.enum.constant'
 import ScanService from '#src/modules/scanner/Scan.service'
 import VideoScanner from '#src/modules/scanner/Video.scanner'
 import type { TestDatabase } from '#test/fakes/createTestDatabase'

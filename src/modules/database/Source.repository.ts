@@ -1,7 +1,7 @@
-import type { Source } from '#src/modules/catalog/Catalog.schema'
-import { sources } from '#src/modules/catalog/Catalog.schema'
-import SourceMismatchException from '#src/modules/catalog/SourceMismatch.exception'
 import DatabaseRepository from '#src/modules/database/Database.repository'
+import type { Source } from '#src/modules/database/Database.schema'
+import { sources } from '#src/modules/database/Database.schema'
+import SourceMismatchException from '#src/modules/database/SourceMismatch.exception'
 
 export default class SourceRepository extends DatabaseRepository {
   public async find(sourceDir: string): Promise<Source | null> {

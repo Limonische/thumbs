@@ -7,15 +7,15 @@ import type { CommandContext } from '#src/commands/utils/runCommand'
 import { runCommand } from '#src/commands/utils/runCommand'
 import { requireRedisUrl, requireSourceDir } from '#src/common/App.config'
 import { createLogger } from '#src/common/createLogger'
-import StuckOperationsTracker, { FILE_SYSTEM_DEADLINE_MS } from '#src/common/services/StuckOperations.tracker'
 import { formatCount } from '#src/common/utils/formatCount'
-import { openCatalog } from '#src/modules/catalog/openCatalog'
+import { openDatabase } from '#src/modules/database/openDatabase'
 import DeadlineFileSystem from '#src/modules/file-system/Deadline.file-system'
 import NodeFileSystem from '#src/modules/file-system/Node.file-system'
 import SourceFolder from '#src/modules/file-system/Source.folder'
 import BullMqProducer from '#src/modules/queue/BullMq.producer'
 import { MAX_ATTEMPTS, RETRY_BACKOFF_MS } from '#src/modules/queue/Queue.constant'
 import { assertRedisAvailable } from '#src/modules/queue/Redis.connection'
+import StuckOperationsTracker, { FILE_SYSTEM_DEADLINE_MS } from '#src/modules/resilience/StuckOperations.tracker'
 import type { ScanFlags } from '#src/modules/scanner/createScan'
 import { createScan } from '#src/modules/scanner/createScan'
 import WatchService from '#src/modules/scanner/Watch.service'
@@ -36,11 +36,11 @@ const scanLibrary =
     await new SourceFolder(fileSystem, sourceDir).assertReadable()
     await assertRedisAvailable(redisUrl)
 
-    const catalog = await openCatalog(config)
+    const database = await openDatabase(config)
     let producer: BullMqProducer | null = null
 
     try {
-      const { libraryId } = await catalog.sources.bind(sourceDir, { relocate: flags.relocate })
+      const { libraryId } = await database.sources.bind(sourceDir, { relocate: flags.relocate })
 
       producer = new BullMqProducer(
         redisUrl,
@@ -52,7 +52,7 @@ const scanLibrary =
         config,
         sourceDir,
         flags,
-        catalog,
+        database,
         fileSystem,
         storage: await createStorage(config, stuck),
         producer,
@@ -73,7 +73,7 @@ const scanLibrary =
       return unreadablePaths.length ? ExitCode.PARTIAL : ExitCode.SUCCESS
     } finally {
       await producer?.close()
-      await catalog.connection.close()
+      await database.connection.close()
     }
   }
 

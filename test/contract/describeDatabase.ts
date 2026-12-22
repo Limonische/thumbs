@@ -3,21 +3,21 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-import AttemptRepository from '#src/modules/catalog/Attempt.repository'
-import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
-import type { VideoRecord } from '#src/modules/catalog/Catalog.schema'
-import { attempts, videos } from '#src/modules/catalog/Catalog.schema'
-import SourceRepository from '#src/modules/catalog/Source.repository'
-import SourceMismatchException from '#src/modules/catalog/SourceMismatch.exception'
-import VideoRepository from '#src/modules/catalog/Video.repository'
-import VideoStatus from '#src/modules/catalog/VideoStatus.enum.constant'
+import AttemptRepository from '#src/modules/database/Attempt.repository'
+import AttemptResult from '#src/modules/database/AttemptResult.enum.constant'
+import type { VideoRecord } from '#src/modules/database/Database.schema'
+import { attempts, videos } from '#src/modules/database/Database.schema'
+import SourceRepository from '#src/modules/database/Source.repository'
+import SourceMismatchException from '#src/modules/database/SourceMismatch.exception'
+import VideoRepository from '#src/modules/database/Video.repository'
+import VideoStatus from '#src/modules/database/VideoStatus.enum.constant'
 import { createJob } from '#test/fakes/createJob'
 import type { TestDatabase } from '#test/fakes/createTestDatabase'
 
 const file = { path: 'a.mp4', size: 100, modifiedAt: 1_000 }
 
-export const describeCatalog = (name: string, createDatabase: () => Promise<TestDatabase>) => {
-  describe(`catalog on ${name}`, () => {
+export const describeDatabase = (name: string, createDatabase: () => Promise<TestDatabase>) => {
+  describe(`database on ${name}`, () => {
     let connection: TestDatabase
     let videoRepository: VideoRepository
     let attemptRepository: AttemptRepository
@@ -47,7 +47,7 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
     const find = async (path = file.path) => {
       const [video] = await connection.database.select().from(videos).where(eq(videos.path, path))
 
-      if (!video) throw new Error(`${path} is not in the catalog`)
+      if (!video) throw new Error(`${path} is not in the database`)
 
       return video
     }

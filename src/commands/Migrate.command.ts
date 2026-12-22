@@ -4,10 +4,10 @@ import ExitCode from '#src/commands/ExitCode.enum.constant'
 import { readConfig } from '#src/commands/utils/readConfig'
 import { runCommand } from '#src/commands/utils/runCommand'
 import { requireDatabaseUrl } from '#src/common/App.config'
-import { createDatabase } from '#src/modules/database/createDatabase'
+import { connectToDatabase } from '#src/modules/database/connectToDatabase'
 
 const migrate = async () => {
-  const connection = await createDatabase({ databaseUrl: requireDatabaseUrl(readConfig({})) })
+  const connection = await connectToDatabase({ databaseUrl: requireDatabaseUrl(readConfig({})) })
 
   try {
     await connection.migrate()

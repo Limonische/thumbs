@@ -17,13 +17,10 @@ import type { AppConfig } from '#src/common/App.config'
 import { requireSourceDir } from '#src/common/App.config'
 import { createLogger } from '#src/common/createLogger'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
-import OutageException from '#src/common/exceptions/Outage.exception'
-import OutageGuard from '#src/common/services/Outage.guard'
-import StuckOperationsTracker, { FILE_SYSTEM_DEADLINE_MS } from '#src/common/services/StuckOperations.tracker'
 import { formatCount } from '#src/common/utils/formatCount'
 import { abortable } from '#src/common/utils/waiting'
-import type { Catalog } from '#src/modules/catalog/openCatalog'
-import { openCatalog } from '#src/modules/catalog/openCatalog'
+import type { OpenDatabase } from '#src/modules/database/openDatabase'
+import { openDatabase } from '#src/modules/database/openDatabase'
 import DeadlineFileSystem from '#src/modules/file-system/Deadline.file-system'
 import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
 import NodeFileSystem from '#src/modules/file-system/Node.file-system'
@@ -31,12 +28,15 @@ import SourceFolder from '#src/modules/file-system/Source.folder'
 import type { ProcessJob } from '#src/modules/queue/JobConsumer.interface'
 import MemoryQueue from '#src/modules/queue/Memory.queue'
 import { MAX_ATTEMPTS, RETRY_BACKOFF_MS } from '#src/modules/queue/Queue.constant'
+import OutageGuard from '#src/modules/resilience/Outage.guard'
+import OutageTimeoutException from '#src/modules/resilience/OutageTimeout.exception'
+import StuckOperationsTracker, { FILE_SYSTEM_DEADLINE_MS } from '#src/modules/resilience/StuckOperations.tracker'
 import type { ScanFlags } from '#src/modules/scanner/createScan'
 import { createScan } from '#src/modules/scanner/createScan'
 import type { ScanSummary } from '#src/modules/scanner/Scan.service'
 import WatchService from '#src/modules/scanner/Watch.service'
 import { createStorage } from '#src/modules/storage/createStorage'
-import { createThumbnailProcessor } from '#src/modules/thumbnail/createThumbnailProcessor'
+import { createThumbnailService } from '#src/modules/thumbnail/createThumbnailService'
 import { assertFfmpegAvailable } from '#src/modules/thumbnail/Ffmpeg.process'
 
 type RunFlags = ConfigFlags & ScanFlags
@@ -45,7 +45,7 @@ type RunOptions = {
   config: AppConfig
   sourceDir: string
   flags: RunFlags
-  catalog: Catalog
+  database: OpenDatabase
   fileSystem: FileSystemInterface
   stuck: StuckOperationsTracker
 }
@@ -53,9 +53,9 @@ type RunOptions = {
 const printSummary = async (
   { found, queued }: ScanSummary,
   { generated, failed }: RunSummaryObserver,
-  catalog: Catalog,
+  database: OpenDatabase,
 ) => {
-  const { failed: totalFailed } = await catalog.videos.countByStatus()
+  const { failed: totalFailed } = await database.videos.countByStatus()
   const failedEarlier = totalFailed - failed
 
   process.stdout.write(
@@ -66,7 +66,7 @@ const printSummary = async (
 }
 
 const processLibrary = async (
-  { config, sourceDir, flags, catalog, fileSystem, stuck }: RunOptions,
+  { config, sourceDir, flags, database, fileSystem, stuck }: RunOptions,
   signal: AbortSignal,
 ) => {
   const logger = createLogger(config.logLevel)
@@ -79,10 +79,10 @@ const processLibrary = async (
   const observer = new RunSummaryObserver()
   const outages = new OutageGuard({ maxWaitMs: flags.watch ? Infinity : config.maxOutageMs }, logger)
 
-  const processor = createThumbnailProcessor({
+  const thumbnailService = createThumbnailService({
     config,
     sourceDir,
-    catalog,
+    database,
     fileSystem,
     storage,
     stuck,
@@ -95,9 +95,9 @@ const processLibrary = async (
 
   const processJob: ProcessJob = async (job, context) => {
     try {
-      await processor.process(job, context)
+      await thumbnailService.process(job, context)
     } catch (error) {
-      if (!(error instanceof OutageException)) throw error
+      if (!(error instanceof OutageTimeoutException)) throw error
 
       outage.abort(error)
 
@@ -109,7 +109,7 @@ const processLibrary = async (
     config,
     sourceDir,
     flags,
-    catalog,
+    database,
     fileSystem,
     storage,
     producer: queue,
@@ -129,7 +129,7 @@ const processLibrary = async (
     const summary = await scan()
 
     await abortable(queue.waitUntilIdle(), stopSignal)
-    await printSummary(summary, observer, catalog)
+    await printSummary(summary, observer, database)
 
     return observer.failed || summary.unreadablePaths.length ? ExitCode.PARTIAL : ExitCode.SUCCESS
   } catch (error) {
@@ -152,15 +152,15 @@ const createTask =
     await assertFfmpegAvailable(config)
     await new SourceFolder(fileSystem, sourceDir).assertReadable()
 
-    const catalog = await openCatalog(config)
+    const database = await openDatabase(config)
 
     try {
-      await catalog.connection.migrate()
-      await catalog.sources.bind(sourceDir, { relocate: flags.relocate })
+      await database.connection.migrate()
+      await database.sources.bind(sourceDir, { relocate: flags.relocate })
 
-      return await processLibrary({ config, sourceDir, flags, catalog, fileSystem, stuck }, signal)
+      return await processLibrary({ config, sourceDir, flags, database, fileSystem, stuck }, signal)
     } finally {
-      await catalog.connection.close()
+      await database.connection.close()
     }
   }
 

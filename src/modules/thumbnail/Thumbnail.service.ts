@@ -3,29 +3,29 @@ import { join } from 'node:path/posix'
 import type { Logger } from 'pino'
 
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
-import OutageException from '#src/common/exceptions/Outage.exception'
 import PermanentException from '#src/common/exceptions/Permanent.exception'
-import type ExclusiveLock from '#src/common/services/Exclusive.lock'
-import type OutageGuard from '#src/common/services/Outage.guard'
-import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
 import { toError } from '#src/common/utils/errors'
-import type AttemptRepository from '#src/modules/catalog/Attempt.repository'
-import type { AttemptOutcome, StartedAttempt } from '#src/modules/catalog/Attempt.repository'
-import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
-import type VideoRepository from '#src/modules/catalog/Video.repository'
-import VideoStatus from '#src/modules/catalog/VideoStatus.enum.constant'
+import type AttemptRepository from '#src/modules/database/Attempt.repository'
+import type { AttemptOutcome, StartedAttempt } from '#src/modules/database/Attempt.repository'
+import AttemptResult from '#src/modules/database/AttemptResult.enum.constant'
+import type VideoRepository from '#src/modules/database/Video.repository'
+import VideoStatus from '#src/modules/database/VideoStatus.enum.constant'
 import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
 import type SourceFolder from '#src/modules/file-system/Source.folder'
 import { createJobId } from '#src/modules/queue/createJobId'
 import type { AttemptContext, ProcessJob } from '#src/modules/queue/JobConsumer.interface'
 import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
+import type ExclusiveLock from '#src/modules/resilience/Exclusive.lock'
+import type OutageGuard from '#src/modules/resilience/Outage.guard'
+import OutageTimeoutException from '#src/modules/resilience/OutageTimeout.exception'
+import type StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
 import { createThumbnailKey } from '#src/modules/storage/createThumbnailKey'
 import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorage.interface'
 import GenerationTimeoutException from '#src/modules/thumbnail/GenerationTimeout.exception'
 import type ProcessingObserverInterface from '#src/modules/thumbnail/ProcessingObserver.interface'
 import type ThumbnailGenerator from '#src/modules/thumbnail/Thumbnail.generator'
 
-export type ThumbnailProcessorDependencies = {
+export type ThumbnailServiceDependencies = {
   fileSystem: FileSystemInterface
   source: SourceFolder
   generator: ThumbnailGenerator
@@ -39,7 +39,7 @@ export type ThumbnailProcessorDependencies = {
   logger: Logger
 }
 
-export type ThumbnailProcessorOptions = {
+export type ThumbnailServiceOptions = {
   sourceDir: string
   maxUnfinishedAttempts: number
 }
@@ -50,10 +50,10 @@ type JobResult = {
   error?: Error
 }
 
-export default class ThumbnailProcessor {
+export default class ThumbnailService {
   constructor(
-    private readonly dependencies: ThumbnailProcessorDependencies,
-    private readonly options: ThumbnailProcessorOptions,
+    private readonly dependencies: ThumbnailServiceDependencies,
+    private readonly options: ThumbnailServiceOptions,
   ) {}
 
   public readonly process: ProcessJob = async (job, context) => {
@@ -213,6 +213,6 @@ export default class ThumbnailProcessor {
   }
 
   private isInterruption(error: unknown) {
-    return error instanceof InterruptedException || error instanceof OutageException
+    return error instanceof InterruptedException || error instanceof OutageTimeoutException
   }
 }

@@ -1,9 +1,9 @@
 import type { Logger } from 'pino'
 
 import { abortable, delay } from '#src/common/utils/waiting'
-import type { VideoRecord } from '#src/modules/catalog/Catalog.schema'
-import type VideoRepository from '#src/modules/catalog/Video.repository'
-import VideoStatus from '#src/modules/catalog/VideoStatus.enum.constant'
+import type { VideoRecord } from '#src/modules/database/Database.schema'
+import type VideoRepository from '#src/modules/database/Video.repository'
+import VideoStatus from '#src/modules/database/VideoStatus.enum.constant'
 import type JobProducerInterface from '#src/modules/queue/JobProducer.interface'
 import type VideoScanner from '#src/modules/scanner/Video.scanner'
 import type { ScannedVideo } from '#src/modules/scanner/Video.scanner'

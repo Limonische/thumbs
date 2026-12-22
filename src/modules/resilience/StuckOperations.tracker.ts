@@ -1,6 +1,6 @@
-import FrozenOperationException from '#src/common/exceptions/FrozenOperation.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import { settlesWithin } from '#src/common/utils/waiting'
+import StuckOperationException from '#src/modules/resilience/StuckOperation.exception'
 
 export const FILE_SYSTEM_DEADLINE_MS = 30_000
 
@@ -34,7 +34,7 @@ export default class StuckOperationsTracker {
 
   public async runWithin<T>(deadlineMs: number, path: string, operation: () => Promise<T>) {
     if (this.isLimitReached || this.isStuck(path)) {
-      throw new FrozenOperationException(`${path} was not accessed, because earlier operations are still stuck`)
+      throw new StuckOperationException(`${path} was not accessed, because earlier operations are still stuck`)
     }
 
     const running = this.countUntilSettled(operation())
@@ -43,7 +43,7 @@ export default class StuckOperationsTracker {
 
     this.track(running, path)
 
-    throw new FrozenOperationException(`${path} did not respond within ${deadlineMs / 1_000} seconds`)
+    throw new StuckOperationException(`${path} did not respond within ${deadlineMs / 1_000} seconds`)
   }
 
   public async assertAvailable() {

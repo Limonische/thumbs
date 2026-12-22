@@ -1,10 +1,10 @@
 import { and, count, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 
-import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
-import type { VideoRecord } from '#src/modules/catalog/Catalog.schema'
-import { attempts, videos } from '#src/modules/catalog/Catalog.schema'
-import VideoStatus from '#src/modules/catalog/VideoStatus.enum.constant'
+import AttemptResult from '#src/modules/database/AttemptResult.enum.constant'
 import DatabaseRepository from '#src/modules/database/Database.repository'
+import type { VideoRecord } from '#src/modules/database/Database.schema'
+import { attempts, videos } from '#src/modules/database/Database.schema'
+import VideoStatus from '#src/modules/database/VideoStatus.enum.constant'
 import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
 
 export type VideoFile = {

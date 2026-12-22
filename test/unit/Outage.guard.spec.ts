@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
-import OutageException from '#src/common/exceptions/Outage.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import OutageGuard from '#src/common/services/Outage.guard'
+import OutageGuard from '#src/modules/resilience/Outage.guard'
+import OutageTimeoutException from '#src/modules/resilience/OutageTimeout.exception'
 import { silentLogger } from '#test/fakes/silentLogger'
 
 const { signal } = new AbortController()
@@ -67,7 +67,7 @@ describe('OutageGuard', () => {
     running.catch(() => undefined)
     await vi.advanceTimersByTimeAsync(61_000)
 
-    await expect(running).rejects.toThrow(OutageException)
+    await expect(running).rejects.toThrow(OutageTimeoutException)
     await expect(running).rejects.toMatchObject({ message: 'storage is down', cause })
     expect(guard.isAvailable).toBe(true)
   })

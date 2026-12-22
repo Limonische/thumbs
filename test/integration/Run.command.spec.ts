@@ -7,9 +7,9 @@ import { promisify } from 'node:util'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it as baseIt, vi } from 'vitest'
 
-import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
-import { attempts } from '#src/modules/catalog/Catalog.schema'
-import { createDatabase } from '#src/modules/database/createDatabase'
+import AttemptResult from '#src/modules/database/AttemptResult.enum.constant'
+import { connectToDatabase } from '#src/modules/database/connectToDatabase'
+import { attempts } from '#src/modules/database/Database.schema'
 import { createCorruptVideo, createVideo, getImageSize } from '#test/integration/createSamples'
 import { FAKE_FFMPEG_PATH, runCli, startCli } from '#test/integration/runCli'
 
@@ -41,7 +41,7 @@ const createWorkspace = async () => {
       for (let index = 0; index < count; index++) await writeFile(join(videos, `${index}.mp4`), 'video')
     },
     listAttempts: async () => {
-      const connection = await createDatabase({ dataDir: join(folder, '.thumbs', 'database') })
+      const connection = await connectToDatabase({ dataDir: join(folder, '.thumbs', 'database') })
       const records = await connection.database.select().from(attempts)
 
       await connection.close()
@@ -298,7 +298,7 @@ describe.concurrent('thumbs run', () => {
     await run()
     expect((await prune()).stdout).toBe('Nothing to remove\n')
 
-    const connection = await createDatabase({ dataDir: join(folder, '.thumbs', 'database') })
+    const connection = await connectToDatabase({ dataDir: join(folder, '.thumbs', 'database') })
 
     await connection.database.execute(
       sql`update videos set "missingSince" = now() - interval '8 days' where path = 'a.mp4'`,
@@ -323,7 +323,7 @@ describe.concurrent('thumbs run', () => {
     await rm(join(videos, 'a.mp4'))
     await run([videos, '--output', other])
 
-    const connection = await createDatabase({ dataDir: join(folder, '.thumbs', 'database') })
+    const connection = await connectToDatabase({ dataDir: join(folder, '.thumbs', 'database') })
 
     await connection.database.execute(
       sql`update videos set "missingSince" = now() - interval '8 days' where path = 'a.mp4'`,
@@ -390,7 +390,7 @@ describe.concurrent('thumbs run', () => {
 
     const script = `
       import { open } from 'node:fs/promises'
-      import StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
+      import StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
       import { runCommand } from '#src/commands/utils/runCommand'
 
       await runCommand(async context => {

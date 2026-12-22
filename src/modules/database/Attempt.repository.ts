@@ -1,10 +1,10 @@
 import { eq, sql } from 'drizzle-orm'
 
-import type AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
-import { attempts, videos } from '#src/modules/catalog/Catalog.schema'
-import { matchesJob } from '#src/modules/catalog/Video.repository'
-import VideoStatus from '#src/modules/catalog/VideoStatus.enum.constant'
+import type AttemptResult from '#src/modules/database/AttemptResult.enum.constant'
 import DatabaseRepository from '#src/modules/database/Database.repository'
+import { attempts, videos } from '#src/modules/database/Database.schema'
+import { matchesJob } from '#src/modules/database/Video.repository'
+import VideoStatus from '#src/modules/database/VideoStatus.enum.constant'
 import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
 
 export type StartedAttempt = {

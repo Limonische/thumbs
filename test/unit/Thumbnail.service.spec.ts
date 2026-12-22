@@ -2,23 +2,23 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
-import OutageException from '#src/common/exceptions/Outage.exception'
 import PermanentException from '#src/common/exceptions/Permanent.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import ExclusiveLock from '#src/common/services/Exclusive.lock'
-import OutageGuard from '#src/common/services/Outage.guard'
-import StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
-import AttemptRepository from '#src/modules/catalog/Attempt.repository'
-import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
-import { attempts, videos } from '#src/modules/catalog/Catalog.schema'
-import VideoRepository from '#src/modules/catalog/Video.repository'
-import VideoStatus from '#src/modules/catalog/VideoStatus.enum.constant'
+import AttemptRepository from '#src/modules/database/Attempt.repository'
+import AttemptResult from '#src/modules/database/AttemptResult.enum.constant'
+import { attempts, videos } from '#src/modules/database/Database.schema'
+import VideoRepository from '#src/modules/database/Video.repository'
+import VideoStatus from '#src/modules/database/VideoStatus.enum.constant'
 import SourceFolder from '#src/modules/file-system/Source.folder'
 import type { AttemptContext } from '#src/modules/queue/JobConsumer.interface'
 import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
+import ExclusiveLock from '#src/modules/resilience/Exclusive.lock'
+import OutageGuard from '#src/modules/resilience/Outage.guard'
+import OutageTimeoutException from '#src/modules/resilience/OutageTimeout.exception'
+import StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
 import type ProcessingObserverInterface from '#src/modules/thumbnail/ProcessingObserver.interface'
 import ThumbnailGenerator from '#src/modules/thumbnail/Thumbnail.generator'
-import ThumbnailProcessor from '#src/modules/thumbnail/Thumbnail.processor'
+import ThumbnailService from '#src/modules/thumbnail/Thumbnail.service'
 import { createJob } from '#test/fakes/createJob'
 import type { TestDatabase } from '#test/fakes/createTestDatabase'
 import { createTestDatabase } from '#test/fakes/createTestDatabase'
@@ -34,7 +34,7 @@ const createContext = (context: Partial<AttemptContext> = {}): AttemptContext =>
   ...context,
 })
 
-describe('ThumbnailProcessor', () => {
+describe('ThumbnailService', () => {
   let connection: TestDatabase
   let videoRepository: VideoRepository
   let attemptRepository: AttemptRepository
@@ -63,8 +63,8 @@ describe('ThumbnailProcessor', () => {
     await connection.close()
   })
 
-  const createProcessor = ({ maxWaitMs = Infinity, timeoutMs = 1_000 } = {}) =>
-    new ThumbnailProcessor(
+  const createService = ({ maxWaitMs = Infinity, timeoutMs = 1_000 } = {}) =>
+    new ThumbnailService(
       {
         fileSystem,
         source: new SourceFolder(fileSystem, '/videos'),
@@ -103,7 +103,7 @@ describe('ThumbnailProcessor', () => {
   it('stores the thumbnail and marks the video done', async () => {
     const job = await addVideo()
 
-    await createProcessor().process(job, createContext())
+    await createService().process(job, createContext())
 
     expect(starter.videoPaths).toEqual(['/videos/trips/a.mp4'])
     expect(storage.files.get('trips/a.mp4.jpg')?.toString()).toBe('image')
@@ -125,7 +125,7 @@ describe('ThumbnailProcessor', () => {
 
     await addVideo('other.mp4')
     fileSystem.removeFile('/videos/trips/a.mp4')
-    await createProcessor().process(job, createContext())
+    await createService().process(job, createContext())
 
     expect(starter.processes).toEqual([])
     expect(await listResults()).toEqual([AttemptResult.SUPERSEDED])
@@ -136,17 +136,17 @@ describe('ThumbnailProcessor', () => {
     const job = await addVideo()
 
     fileSystem.addFile('/videos/trips/a.mp4', { size: 101 })
-    await createProcessor().process(job, createContext())
+    await createService().process(job, createContext())
 
     expect(starter.processes).toEqual([])
     expect(await listResults()).toEqual([AttemptResult.SUPERSEDED])
   })
 
-  it('skips a job whose version is no longer in the catalog', async () => {
+  it('skips a job whose version is no longer in the database', async () => {
     const job = await addVideo()
 
     await videoRepository.record([{ path: job.path, size: 101, modifiedAt: 1_000 }])
-    await createProcessor().process(job, createContext())
+    await createService().process(job, createContext())
 
     expect(starter.processes).toEqual([])
     expect(await listResults()).toEqual([])
@@ -159,7 +159,7 @@ describe('ThumbnailProcessor', () => {
       fileSystem.addFile(videoPath, { size: 101 })
       await succeed(process, outputPath, videoPath)
     }
-    await createProcessor().process(job, createContext())
+    await createService().process(job, createContext())
 
     expect(storage.files.size).toBe(0)
     expect(await listResults()).toEqual([AttemptResult.SUPERSEDED])
@@ -170,7 +170,7 @@ describe('ThumbnailProcessor', () => {
 
     starter.behaviour = failWith('Conversion failed!')
 
-    await expect(createProcessor().process(job, createContext())).rejects.toThrow('Conversion failed!')
+    await expect(createService().process(job, createContext())).rejects.toThrow('Conversion failed!')
     expect(await findVideo()).toMatchObject({ status: VideoStatus.PENDING, lastError: null, unfinishedAttempts: 0 })
     expect(await listResults()).toEqual([AttemptResult.FAILED])
     expect(observer.jobFinished).toHaveBeenCalledWith(
@@ -184,7 +184,7 @@ describe('ThumbnailProcessor', () => {
 
     starter.behaviour = failWith('Conversion failed!')
 
-    await expect(createProcessor().process(job, createContext({ isLastAttempt: true }))).rejects.toThrow()
+    await expect(createService().process(job, createContext({ isLastAttempt: true }))).rejects.toThrow()
     expect(await findVideo()).toMatchObject({ status: VideoStatus.FAILED, lastError: 'Conversion failed!' })
     expect(observer.jobFinished).toHaveBeenCalledWith(
       AttemptResult.FAILED,
@@ -197,7 +197,7 @@ describe('ThumbnailProcessor', () => {
 
     starter.behaviour = failWith('moov atom not found')
 
-    await expect(createProcessor().process(job, createContext())).rejects.toThrow(PermanentException)
+    await expect(createService().process(job, createContext())).rejects.toThrow(PermanentException)
     expect(await findVideo()).toMatchObject({ status: VideoStatus.FAILED, lastError: 'moov atom not found' })
   })
 
@@ -206,9 +206,9 @@ describe('ThumbnailProcessor', () => {
 
     starter.behaviour = vi.fn()
 
-    await expect(
-      createProcessor({ timeoutMs: 20 }).process(job, createContext({ isLastAttempt: true })),
-    ).rejects.toThrow('timed out')
+    await expect(createService({ timeoutMs: 20 }).process(job, createContext({ isLastAttempt: true }))).rejects.toThrow(
+      'timed out',
+    )
     expect(await listResults()).toEqual([AttemptResult.TIMED_OUT])
     expect(await findVideo()).toMatchObject({ status: VideoStatus.FAILED, lastError: 'timed out' })
   })
@@ -223,7 +223,7 @@ describe('ThumbnailProcessor', () => {
       process.writeError(stderr)
     }
 
-    await expect(createProcessor({ timeoutMs: 20 }).process(job, createContext())).rejects.toThrow('timed out')
+    await expect(createService({ timeoutMs: 20 }).process(job, createContext())).rejects.toThrow('timed out')
     expect(await connection.database.select().from(attempts)).toMatchObject([{ errorOutput }])
   })
 
@@ -233,7 +233,7 @@ describe('ThumbnailProcessor', () => {
     await addVideo('other.mp4')
     fileSystem.failOn('/videos/trips/a.mp4', new Error('permission denied'))
 
-    await expect(createProcessor().process(job, createContext({ isLastAttempt: true }))).rejects.toThrow()
+    await expect(createService().process(job, createContext({ isLastAttempt: true }))).rejects.toThrow()
     expect(await findVideo()).toMatchObject({ status: VideoStatus.FAILED, lastError: 'permission denied' })
   })
 
@@ -242,7 +242,7 @@ describe('ThumbnailProcessor', () => {
 
     vi.spyOn(attemptRepository, 'start').mockRejectedValueOnce(new Error('unexpected database error'))
 
-    await expect(createProcessor().process(job, createContext({ isLastAttempt: true }))).rejects.toThrow()
+    await expect(createService().process(job, createContext({ isLastAttempt: true }))).rejects.toThrow()
     expect(observer.jobFinished).toHaveBeenCalledWith(
       AttemptResult.FAILED,
       expect.objectContaining({ isFinal: true }) as object,
@@ -253,7 +253,7 @@ describe('ThumbnailProcessor', () => {
     const job = await addVideo()
     const controller = new AbortController()
     const store = vi.spyOn(storage, 'store').mockReturnValue(new Promise(() => undefined))
-    const processing = createProcessor().process(job, createContext({ signal: controller.signal }))
+    const processing = createService().process(job, createContext({ signal: controller.signal }))
 
     await expect.poll(() => store.mock.calls.length).toBe(1)
     controller.abort()
@@ -278,9 +278,9 @@ describe('ThumbnailProcessor', () => {
       await succeed(process, outputPath, videoPath)
     }
 
-    const processor = createProcessor()
+    const service = createService()
 
-    await Promise.all([processor.process(healthy, createContext()), processor.process(suspect, createContext())])
+    await Promise.all([service.process(healthy, createContext()), service.process(suspect, createContext())])
 
     expect(overlaps).toEqual([1, 1])
     expect(await findVideo('suspect.mp4')).toMatchObject({ status: VideoStatus.DONE, unfinishedAttempts: 0 })
@@ -290,7 +290,7 @@ describe('ThumbnailProcessor', () => {
     const job = await addVideo()
 
     await crashWorker(job, 3)
-    await createProcessor().process(job, createContext())
+    await createService().process(job, createContext())
 
     expect(starter.processes).toEqual([])
     expect(await findVideo()).toMatchObject({
@@ -307,7 +307,7 @@ describe('ThumbnailProcessor', () => {
     const job = await addVideo()
 
     storage.failNext(new UnavailableException('storage is down'), new UnavailableException('storage is down'))
-    await createProcessor().process(job, createContext())
+    await createService().process(job, createContext())
 
     expect(starter.processes).toHaveLength(1)
     expect(await listResults()).toEqual([AttemptResult.SUCCEEDED])
@@ -322,7 +322,7 @@ describe('ThumbnailProcessor', () => {
       process.exit(1, 'No such file or directory')
     }
 
-    const processing = createProcessor().process(job, createContext())
+    const processing = createService().process(job, createContext())
 
     await expect.poll(() => fileSystem.listedPaths.length).toBeGreaterThanOrEqual(3)
     expect(starter.videoPaths).toHaveLength(1)
@@ -343,7 +343,7 @@ describe('ThumbnailProcessor', () => {
     setTimeout(() => {
       fileSystem.reconnect()
     }, 30)
-    await createProcessor().process(job, createContext())
+    await createService().process(job, createContext())
 
     expect(await listResults()).toEqual([AttemptResult.SUCCEEDED])
   })
@@ -354,7 +354,7 @@ describe('ThumbnailProcessor', () => {
 
     for (let count = 0; count < 4; count++) stuck.track(stuckOperation.promise.then())
 
-    const processing = createProcessor().process(job, createContext())
+    const processing = createService().process(job, createContext())
 
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(await listResults()).toEqual([])
@@ -369,7 +369,7 @@ describe('ThumbnailProcessor', () => {
 
     fileSystem.disconnect()
 
-    await expect(createProcessor({ maxWaitMs: 20 }).process(job, createContext())).rejects.toThrow(OutageException)
+    await expect(createService({ maxWaitMs: 20 }).process(job, createContext())).rejects.toThrow(OutageTimeoutException)
     expect(await listResults()).toEqual([AttemptResult.INTERRUPTED])
     expect(await findVideo()).toMatchObject({ status: VideoStatus.PENDING, unfinishedAttempts: 0 })
   })
@@ -383,7 +383,7 @@ describe('ThumbnailProcessor', () => {
     }
 
     await expect(
-      createProcessor().process(job, createContext({ signal: controller.signal, isLastAttempt: true })),
+      createService().process(job, createContext({ signal: controller.signal, isLastAttempt: true })),
     ).rejects.toThrow(InterruptedException)
     expect(await listResults()).toEqual([AttemptResult.INTERRUPTED])
     expect(await findVideo()).toMatchObject({ status: VideoStatus.PENDING, unfinishedAttempts: 0 })

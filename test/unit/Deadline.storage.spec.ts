@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
+import StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
 import DeadlineStorage from '#src/modules/storage/Deadline.storage'
 import MemoryStorage from '#test/fakes/Memory.storage'
 

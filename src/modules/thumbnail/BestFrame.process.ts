@@ -22,7 +22,7 @@ type Frame = {
   score: number
 }
 
-export default class ThumbnailProcess implements ThumbnailProcessInterface {
+export default class BestFrameProcess implements ThumbnailProcessInterface {
   private readonly completion: Promise<number>
   private current: FfmpegProcess
   private isKilled = false
@@ -113,4 +113,4 @@ export default class ThumbnailProcess implements ThumbnailProcessInterface {
 export const createFfmpegStarter =
   (paths: FfmpegPaths, options: FrameSearchOptions): StartThumbnailProcess =>
   (videoPath, outputPath) =>
-    new ThumbnailProcess(paths, options, videoPath, outputPath)
+    new BestFrameProcess(paths, options, videoPath, outputPath)

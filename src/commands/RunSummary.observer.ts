@@ -1,4 +1,4 @@
-import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
+import AttemptResult from '#src/modules/database/AttemptResult.enum.constant'
 import type ProcessingObserverInterface from '#src/modules/thumbnail/ProcessingObserver.interface'
 import type { JobDetails } from '#src/modules/thumbnail/ProcessingObserver.interface'
 

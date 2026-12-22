@@ -1,6 +1,6 @@
-import FrozenOperationException from '#src/common/exceptions/FrozenOperation.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
+import StuckOperationException from '#src/modules/resilience/StuckOperation.exception'
+import type StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
 import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorage.interface'
 
 export default class DeadlineStorage implements ThumbnailStorageInterface {
@@ -30,7 +30,7 @@ export default class DeadlineStorage implements ThumbnailStorageInterface {
     try {
       return await this.stuck.runWithin(this.deadlineMs, `The thumbnail ${key}`, operation)
     } catch (error) {
-      if (!(error instanceof FrozenOperationException)) throw error
+      if (!(error instanceof StuckOperationException)) throw error
 
       throw new UnavailableException('The output folder does not respond', { cause: error })
     }
