@@ -16,17 +16,20 @@ import { createFfmpegStarter } from '#src/modules/thumbnail/Thumbnail.process'
 import {
   createAudio,
   createCorruptVideo,
+  createFlickeringVideo,
   createTruncatedVideo,
   createVideo,
-  createVideoWithIntro,
   createVideoWithoutDuration,
+  createVideoWithScenes,
   createVideoWithWrongDuration,
   getImageSize,
   getMainColor,
 } from '#test/integration/createSamples'
+import type { Scene } from '#test/integration/createSamples'
 import { FAKE_FFMPEG_PATH } from '#test/integration/runCli'
 
 const PATHS = { ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe' }
+const MAX_SEARCH_MS = 30_000
 
 const { signal } = new AbortController()
 
@@ -41,10 +44,10 @@ describe.concurrent('ffmpeg', () => {
     await rm(folder, { recursive: true })
   })
 
-  const createGenerator = (timeoutMs = 30_000) => {
+  const createGenerator = ({ timeoutMs = 30_000, maxSearchMs = MAX_SEARCH_MS } = {}) => {
     const stuck = new StuckOperationsTracker(4)
 
-    return new ThumbnailGenerator(createFfmpegStarter(PATHS), stuck, { timeoutMs, killGraceMs: 5_000 })
+    return new ThumbnailGenerator(createFfmpegStarter(PATHS, { maxSearchMs }), stuck, { timeoutMs, killGraceMs: 5_000 })
   }
 
   it.each([
@@ -63,10 +66,52 @@ describe.concurrent('ffmpeg', () => {
     await thumbnail.dispose()
   })
 
-  it('picks a frame after the intro', async () => {
-    const path = join(folder, 'intro.mp4')
+  it.each<[string, Scene[]]>([
+    [
+      'after the intro',
+      [
+        ['plainRed', 5],
+        ['detailedBlue', 55],
+      ],
+    ],
+    [
+      'from the only lively scene',
+      [
+        ['plainRed', 20],
+        ['black', 20],
+        ['detailedBlue', 5],
+        ['plainRed', 15],
+      ],
+    ],
+  ])('picks a frame %s', async (name, scenes) => {
+    const path = join(folder, `${name}.mp4`)
 
-    await createVideoWithIntro(path, 5, 60)
+    await createVideoWithScenes(path, scenes)
+
+    const thumbnail = await createGenerator().generate(path, signal)
+
+    expect(await getMainColor(thumbnail.filePath)).toBe('blue')
+    await thumbnail.dispose()
+  })
+
+  it('uses the best frame so far when the search takes too long', async () => {
+    const path = join(folder, 'heavy.mp4')
+
+    await createVideoWithScenes(path, [
+      ['plainRed', 10],
+      ['detailedBlue', 20],
+    ])
+
+    const thumbnail = await createGenerator({ maxSearchMs: 0 }).generate(path, signal)
+
+    expect(await getMainColor(thumbnail.filePath)).toBe('red')
+    await thumbnail.dispose()
+  })
+
+  it('saves the same frame that it measured', async () => {
+    const path = join(folder, 'flickering.mp4')
+
+    await createFlickeringVideo(path)
 
     const thumbnail = await createGenerator().generate(path, signal)
 
@@ -78,6 +123,7 @@ describe.concurrent('ffmpeg', () => {
     ['ends long before its stated duration', createVideoWithWrongDuration],
     ['does not state its duration', createVideoWithoutDuration],
     ['has a single frame', path => createVideo(path, { duration: 0.04 })],
+    ['is black throughout', path => createVideoWithScenes(path, [['black', 10]])],
   ])('creates a thumbnail for a video that %s', async (name, create) => {
     const path = join(folder, `${name}.mkv`)
 
@@ -95,7 +141,10 @@ describe.concurrent('ffmpeg', () => {
 
     await writeFile(probePath, '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 })
 
-    const process = createFfmpegStarter({ ffmpegPath: FAKE_FFMPEG_PATH, ffprobePath: probePath })('a.mp4', outputPath)
+    const process = createFfmpegStarter(
+      { ffmpegPath: FAKE_FFMPEG_PATH, ffprobePath: probePath },
+      { maxSearchMs: MAX_SEARCH_MS },
+    )('a.mp4', outputPath)
 
     process.kill()
 
@@ -126,7 +175,7 @@ describe.concurrent('ffmpeg', () => {
     const path = join(folder, 'slow.mp4')
 
     await createVideo(path, { size: '1280x720' })
-    await expect(createGenerator(1).generate(path, signal)).rejects.toThrow(GenerationTimeoutException)
+    await expect(createGenerator({ timeoutMs: 1 }).generate(path, signal)).rejects.toThrow(GenerationTimeoutException)
   })
 
   it('survives when no file handles are left to start a process', async () => {
@@ -139,7 +188,7 @@ describe.concurrent('ffmpeg', () => {
       try {
         for (;;) openSync('/dev/null', 'r')
       } catch {
-        await createFfmpegStarter({ ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe' })('a.mp4', 'a.jpg').waitForCompletion().catch(error => {
+        await createFfmpegStarter({ ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe' }, { maxSearchMs: 0 })('a.mp4', 'a.jpg').waitForCompletion().catch(error => {
           console.log(error.code)
         })
       }

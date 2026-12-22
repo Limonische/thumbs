@@ -15,6 +15,7 @@ import { createFfmpegStarter } from '#src/modules/thumbnail/Thumbnail.process'
 import ThumbnailProcessor from '#src/modules/thumbnail/Thumbnail.processor'
 
 const MAX_UNFINISHED_ATTEMPTS = 3
+const SEARCH_SHARE_OF_TIMEOUT = 0.25
 
 export type CreateProcessorOptions = {
   config: AppConfig
@@ -36,10 +37,14 @@ export const createThumbnailProcessor = ({ config, sourceDir, catalog, ...depend
       attempts: catalog.attempts,
       source: new SourceFolder(dependencies.fileSystem, sourceDir),
       lock: new ExclusiveLock(),
-      generator: new ThumbnailGenerator(createFfmpegStarter(config), dependencies.stuck, {
-        timeoutMs: config.timeoutMs,
-        killGraceMs: KILL_GRACE_MS,
-      }),
+      generator: new ThumbnailGenerator(
+        createFfmpegStarter(config, { maxSearchMs: config.timeoutMs * SEARCH_SHARE_OF_TIMEOUT }),
+        dependencies.stuck,
+        {
+          timeoutMs: config.timeoutMs,
+          killGraceMs: KILL_GRACE_MS,
+        },
+      ),
     },
     { sourceDir, maxUnfinishedAttempts: MAX_UNFINISHED_ATTEMPTS },
   )

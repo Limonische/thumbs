@@ -5,6 +5,8 @@ exec 2>/dev/null
 
 for output; do :; done
 
+[ "$output" = "-" ] && exit 0
+
 [ -n "$FAKE_FFMPEG_LOG" ] && echo "$*" >> "$FAKE_FFMPEG_LOG"
 
 sleep "${FAKE_FFMPEG_SECONDS:-0}"

@@ -15,22 +15,50 @@ export const createVideo = async (path: string, { size = '320x240', duration = 1
   await run('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', source, '-pix_fmt', 'yuv420p', `file:${path}`])
 }
 
-export const createVideoWithIntro = async (path: string, introSeconds: number, seconds: number) => {
-  const createPart = (color: string, duration: number) => [
+export const SCENES = {
+  black: 'color=black',
+  plainRed: 'color=red',
+  detailedBlue: 'testsrc2',
+}
+
+export type Scene = [name: keyof typeof SCENES, seconds: number]
+
+export const createVideoWithScenes = async (path: string, scenes: Scene[]) => {
+  const inputs = scenes.flatMap(([name, seconds]) => [
     '-f',
     'lavfi',
     '-i',
-    `color=${color}:size=320x240:rate=25:duration=${duration}`,
-  ]
+    `${SCENES[name]}${name === 'detailedBlue' ? '=' : ':'}size=320x240:rate=25:duration=${seconds}`,
+  ])
+  const parts = scenes.map(([name], index) =>
+    name === 'detailedBlue' ? `[${index}]colorchannelmixer=rr=0.3:gg=0.3[p${index}]` : `[${index}]null[p${index}]`,
+  )
+  const labels = scenes.map((_, index) => `[p${index}]`).join('')
 
   await run('ffmpeg', [
     '-loglevel',
     'error',
     '-y',
-    ...createPart('red', introSeconds),
-    ...createPart('blue', seconds - introSeconds),
+    ...inputs,
     '-filter_complex',
-    'concat=n=2:v=1',
+    `${parts.join(';')};${labels}concat=n=${scenes.length}:v=1`,
+    '-pix_fmt',
+    'yuv420p',
+    `file:${path}`,
+  ])
+}
+
+export const createFlickeringVideo = async (path: string) => {
+  const everySecondFrameRed = "drawbox=color=red:thickness=fill:enable='mod(n,2)'"
+
+  await run('ffmpeg', [
+    '-loglevel',
+    'error',
+    '-y',
+    '-f',
+    'lavfi',
+    '-i',
+    `testsrc2=size=320x240:rate=25:duration=3,colorchannelmixer=rr=0.3:gg=0.3,${everySecondFrameRed}`,
     '-pix_fmt',
     'yuv420p',
     `file:${path}`,
