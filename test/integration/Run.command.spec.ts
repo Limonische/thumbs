@@ -299,7 +299,7 @@ describe.concurrent('thumbs run', () => {
 
   it('exits with 130 when it is interrupted in the middle of a task', async () => {
     const script = `
-      import { runCommand } from '#src/common/utils/runCommand'
+      import { runCommand } from '#src/commands/utils/runCommand'
 
       await runCommand(async ({ signal }) => {
         process.kill(process.pid, 'SIGINT')
@@ -324,7 +324,7 @@ describe.concurrent('thumbs run', () => {
     const script = `
       import { open } from 'node:fs/promises'
       import StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
-      import { runCommand } from '#src/common/utils/runCommand'
+      import { runCommand } from '#src/commands/utils/runCommand'
 
       await runCommand(async context => {
         const stuck = new StuckOperationsTracker(1)

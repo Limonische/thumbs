@@ -3,7 +3,7 @@ import { extname, relative } from 'node:path/posix'
 import type FileSystemInterface from '#src/modules/file-system/interfaces/FileSystem.interface'
 import type { DirectoryEntry } from '#src/modules/file-system/types/DirectoryEntry.type'
 import type { FileInfo } from '#src/modules/file-system/types/FileInfo.type'
-import SourceUnreadableException from '#src/modules/scanner/exceptions/SourceUnreadable.exception'
+import SourceUnreadableException from '#src/modules/file-system/exceptions/SourceUnreadable.exception'
 import type { ScannedVideo } from '#src/modules/scanner/types/ScannedVideo.type'
 
 export type VideoScannerOptions = {

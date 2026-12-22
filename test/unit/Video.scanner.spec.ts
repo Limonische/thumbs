@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import SourceUnreadableException from '#src/modules/scanner/exceptions/SourceUnreadable.exception'
+import SourceUnreadableException from '#src/modules/file-system/exceptions/SourceUnreadable.exception'
 import VideoScanner from '#src/modules/scanner/Video.scanner'
 import MemoryFileSystem from '#test/fakes/Memory.file-system'
 

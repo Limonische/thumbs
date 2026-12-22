@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatStatus } from '#src/common/utils/formatStatus'
+import { formatStatus } from '#src/commands/utils/formatStatus'
 
 const counts = { done: 1_204, pending: 3, failed: 2 }
 

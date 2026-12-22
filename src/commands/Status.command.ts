@@ -3,8 +3,8 @@ import type { Command } from 'commander'
 import type { ConfigFlags } from '#src/commands/utils/readConfig'
 import { addDataOption, readConfig } from '#src/commands/utils/readConfig'
 import ExitCode from '#src/common/constants/ExitCode.enum.constant'
-import { formatStatus } from '#src/common/utils/formatStatus'
-import { runCommand } from '#src/common/utils/runCommand'
+import { formatStatus } from '#src/commands/utils/formatStatus'
+import { runCommand } from '#src/commands/utils/runCommand'
 import { openCatalog } from '#src/modules/catalog/openCatalog'
 
 const MAX_FAILURES = 20

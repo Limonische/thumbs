@@ -3,7 +3,7 @@ import type { Logger } from 'pino'
 
 import { QUEUE_CLOSE_DEADLINE_MS } from '#src/common/constants/Durations.constant'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import { createJobId } from '#src/common/utils/createJobId'
+import { createJobId } from '#src/modules/queue/utils/createJobId'
 import { settlesWithin } from '#src/common/utils/settlesWithin'
 import { QUEUE_NAME } from '#src/modules/queue/constants/Queue.constant'
 import type JobProducerInterface from '#src/modules/queue/interfaces/JobProducer.interface'

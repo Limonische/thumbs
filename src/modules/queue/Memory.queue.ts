@@ -1,6 +1,6 @@
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
 import PermanentException from '#src/common/exceptions/Permanent.exception'
-import { createJobId } from '#src/common/utils/createJobId'
+import { createJobId } from '#src/modules/queue/utils/createJobId'
 import { settlesWithin } from '#src/common/utils/settlesWithin'
 import type JobConsumerInterface from '#src/modules/queue/interfaces/JobConsumer.interface'
 import type JobProducerInterface from '#src/modules/queue/interfaces/JobProducer.interface'

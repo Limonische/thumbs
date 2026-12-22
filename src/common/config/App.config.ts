@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { z } from 'zod'
 
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
-import { VIDEO_EXTENSIONS } from '#src/modules/scanner/constants/VideoExtensions.constant'
+import { VIDEO_EXTENSIONS } from '#src/common/constants/VideoExtensions.constant'
 
 const MAX_CONCURRENCY = 32
 

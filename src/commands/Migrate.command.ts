@@ -3,7 +3,7 @@ import type { Command } from 'commander'
 import { readConfig } from '#src/commands/utils/readConfig'
 import { requireDatabaseUrl } from '#src/common/config/App.config'
 import ExitCode from '#src/common/constants/ExitCode.enum.constant'
-import { runCommand } from '#src/common/utils/runCommand'
+import { runCommand } from '#src/commands/utils/runCommand'
 import { createDatabase } from '#src/modules/database/createDatabase'
 
 const migrate = async () => {
