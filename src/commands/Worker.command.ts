@@ -20,7 +20,7 @@ import { openCatalog } from '#src/modules/catalog/openCatalog'
 import DeadlineFileSystem from '#src/modules/file-system/Deadline.file-system'
 import NodeFileSystem from '#src/modules/file-system/Node.file-system'
 import BullMqConsumer from '#src/modules/queue/BullMq.consumer'
-import LocalStorage from '#src/modules/storage/Local.storage'
+import { createStorage } from '#src/modules/storage/createStorage'
 import { createThumbnailProcessor } from '#src/modules/thumbnail/createThumbnailProcessor'
 import { assertFfmpegAvailable } from '#src/modules/thumbnail/Ffmpeg.process'
 import RunSummaryObserver from '#src/modules/thumbnail/RunSummary.observer'
@@ -59,7 +59,7 @@ const processJobs =
         sourceDir,
         catalog,
         fileSystem: new DeadlineFileSystem(new NodeFileSystem(), stuck, FILE_SYSTEM_DEADLINE_MS),
-        storage: new LocalStorage(config.storage.outputDir),
+        storage: await createStorage(config),
         stuck,
         outages,
         observer,

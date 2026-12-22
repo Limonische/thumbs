@@ -38,7 +38,7 @@ export const createScan = ({
 }: CreateScanOptions) => {
   const scanner = new VideoScanner(fileSystem, {
     extensions: config.extensions,
-    excludedPaths: [config.storage.outputDir, config.dataDir],
+    excludedPaths: [config.dataDir, ...(config.storage.driver === 'local' ? [config.storage.outputDir] : [])],
     settleMs: config.settleMs ?? (flags.watch ? WATCH_SETTLE_MS : 0),
   })
   const scanService = new ScanService({ ...services, scanner, videos: catalog.videos })

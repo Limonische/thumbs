@@ -18,7 +18,7 @@ import { MAX_ATTEMPTS } from '#src/modules/queue/constants/Queue.constant'
 import type { ScanFlags } from '#src/modules/scanner/createScan'
 import { createScan } from '#src/modules/scanner/createScan'
 import WatchService from '#src/modules/scanner/Watch.service'
-import LocalStorage from '#src/modules/storage/Local.storage'
+import { createStorage } from '#src/modules/storage/createStorage'
 
 const scanLibrary =
   (source: string | undefined, flags: ConfigFlags & ScanFlags) =>
@@ -43,7 +43,7 @@ const scanLibrary =
         flags,
         catalog,
         fileSystem: new DeadlineFileSystem(new NodeFileSystem(), stuck, FILE_SYSTEM_DEADLINE_MS),
-        storage: new LocalStorage(config.storage.outputDir),
+        storage: await createStorage(config),
         producer,
         logger,
         signal,

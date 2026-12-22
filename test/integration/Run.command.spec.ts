@@ -255,6 +255,21 @@ describe.concurrent('thumbs run', () => {
     expect(await readdir(folder)).toEqual(['videos'])
   })
 
+  it('gives up after a long outage and finishes the videos on the next run', async ({
+    workspace: { thumbnails, videos, run },
+  }) => {
+    await writeFile(thumbnails, 'not a folder')
+
+    const { exitCode, stderr } = await run([videos], { MAX_OUTAGE_SECONDS: '1', LOG_LEVEL: 'silent' })
+
+    expect(exitCode).toBe(2)
+    expect(stderr).toContain('Cannot write to the output folder')
+    expect(stderr.trim().split('\n')).toHaveLength(1)
+
+    await rm(thumbnails)
+    expect((await run()).stdout).toContain('3 generated, 0 failed, 0 unchanged')
+  })
+
   it('exits with 130 when it is interrupted in the middle of a task', async () => {
     const script = `
       import { runCommand } from '#src/common/utils/runCommand'

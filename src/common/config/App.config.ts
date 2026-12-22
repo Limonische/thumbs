@@ -14,8 +14,16 @@ const path = z.string().transform(value => resolve(value))
 
 const settingsSchema = z.object({
   SOURCE_DIR: path.optional(),
-  STORAGE_DRIVER: z.enum(['local']).default('local'),
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   OUTPUT_DIR: path.prefault('thumbnails'),
+  S3_BUCKET: z.string().optional(),
+  S3_PREFIX: z
+    .string()
+    .transform(value => value.replace(/^\/+|\/+$/g, ''))
+    .default(''),
+  S3_ENDPOINT: z.url().optional(),
+  S3_REGION: z.string().default('us-east-1'),
+  S3_FORCE_PATH_STYLE: z.stringbool().default(false),
   DATA_DIR: path.prefault('.thumbs'),
   DATABASE_URL: z.url().optional(),
   REDIS_URL: z.url().optional(),
@@ -24,6 +32,7 @@ const settingsSchema = z.object({
   TIMEOUT_SECONDS: z.coerce.number().positive().default(120),
   INTERVAL_SECONDS: z.coerce.number().positive().default(60),
   SETTLE_SECONDS: z.coerce.number().min(0).optional(),
+  MAX_OUTAGE_SECONDS: z.coerce.number().min(0).default(60),
   SHUTDOWN_SECONDS: z.coerce.number().min(0).default(30),
   JOB_LOCK_SECONDS: z.coerce.number().positive().default(30),
   VIDEO_EXTENSIONS: z
@@ -37,9 +46,26 @@ export type SettingName = keyof z.input<typeof settingsSchema>
 
 export type Flags = Partial<Record<SettingName, string>>
 
-const createConfig = (settings: z.output<typeof settingsSchema>) => ({
+type Settings = z.output<typeof settingsSchema>
+
+const createStorageConfig = (settings: Settings) => {
+  if (settings.STORAGE_DRIVER === 'local') return { driver: settings.STORAGE_DRIVER, outputDir: settings.OUTPUT_DIR }
+
+  if (!settings.S3_BUCKET) throw new ConfigurationException('S3_BUCKET is required when STORAGE_DRIVER is s3')
+
+  return {
+    driver: settings.STORAGE_DRIVER,
+    bucket: settings.S3_BUCKET,
+    prefix: settings.S3_PREFIX,
+    endpoint: settings.S3_ENDPOINT,
+    region: settings.S3_REGION,
+    forcePathStyle: settings.S3_FORCE_PATH_STYLE,
+  }
+}
+
+const createConfig = (settings: Settings) => ({
   sourceDir: settings.SOURCE_DIR,
-  storage: { driver: settings.STORAGE_DRIVER, outputDir: settings.OUTPUT_DIR },
+  storage: createStorageConfig(settings),
   dataDir: settings.DATA_DIR,
   databaseUrl: settings.DATABASE_URL,
   redisUrl: settings.REDIS_URL,
@@ -48,6 +74,7 @@ const createConfig = (settings: z.output<typeof settingsSchema>) => ({
   timeoutMs: settings.TIMEOUT_SECONDS * 1_000,
   intervalMs: settings.INTERVAL_SECONDS * 1_000,
   settleMs: settings.SETTLE_SECONDS === undefined ? undefined : settings.SETTLE_SECONDS * 1_000,
+  maxOutageMs: settings.MAX_OUTAGE_SECONDS * 1_000,
   shutdownMs: settings.SHUTDOWN_SECONDS * 1_000,
   jobLockMs: settings.JOB_LOCK_SECONDS * 1_000,
   extensions: settings.VIDEO_EXTENSIONS,

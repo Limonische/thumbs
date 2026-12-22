@@ -16,7 +16,6 @@ import {
   OUTAGE_INITIAL_DELAY_MS,
   OUTAGE_MAX_DELAY_MS,
   RETRY_BACKOFF_MS,
-  RUN_MAX_OUTAGE_MS,
 } from '#src/common/constants/Durations.constant'
 import ExitCode from '#src/common/constants/ExitCode.enum.constant'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
@@ -39,7 +38,7 @@ import type { ScanFlags } from '#src/modules/scanner/createScan'
 import { createScan } from '#src/modules/scanner/createScan'
 import type { ScanSummary } from '#src/modules/scanner/types/ScanSummary.type'
 import WatchService from '#src/modules/scanner/Watch.service'
-import LocalStorage from '#src/modules/storage/Local.storage'
+import { createStorage } from '#src/modules/storage/createStorage'
 import { createThumbnailProcessor } from '#src/modules/thumbnail/createThumbnailProcessor'
 import { assertFfmpegAvailable } from '#src/modules/thumbnail/Ffmpeg.process'
 import RunSummaryObserver from '#src/modules/thumbnail/RunSummary.observer'
@@ -75,7 +74,7 @@ const processLibrary = async (
   const logger = createLogger(config.logLevel)
   const stuck = new StuckOperationsTracker(config.concurrency)
   const fileSystem = new DeadlineFileSystem(new NodeFileSystem(), stuck, FILE_SYSTEM_DEADLINE_MS)
-  const storage = new LocalStorage(config.storage.outputDir)
+  const storage = await createStorage(config)
   const queue = new MemoryQueue({
     concurrency: config.concurrency,
     maxAttempts: MAX_ATTEMPTS,
@@ -84,7 +83,7 @@ const processLibrary = async (
   const observer = new RunSummaryObserver()
   const outages = new OutageGuard(
     {
-      maxWaitMs: flags.watch ? Infinity : RUN_MAX_OUTAGE_MS,
+      maxWaitMs: flags.watch ? Infinity : config.maxOutageMs,
       initialDelayMs: OUTAGE_INITIAL_DELAY_MS,
       maxDelayMs: OUTAGE_MAX_DELAY_MS,
     },

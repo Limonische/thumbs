@@ -43,6 +43,26 @@ describe('loadConfig', () => {
     })
   })
 
+  it('reads the S3 settings', () => {
+    const environment = { STORAGE_DRIVER: 's3', S3_BUCKET: 'thumbnails', S3_PREFIX: '/previews/' }
+
+    expect(loadConfig({}, environment).storage).toEqual({
+      driver: 's3',
+      bucket: 'thumbnails',
+      prefix: 'previews',
+      endpoint: undefined,
+      region: 'us-east-1',
+      forcePathStyle: false,
+    })
+    expect(
+      loadConfig({}, { ...environment, S3_ENDPOINT: 'http://localhost:8333', S3_FORCE_PATH_STYLE: 'true' }).storage,
+    ).toMatchObject({ endpoint: 'http://localhost:8333', forcePathStyle: true })
+  })
+
+  it('requires a bucket for S3', () => {
+    expect(() => loadConfig({}, { STORAGE_DRIVER: 's3' })).toThrow('S3_BUCKET')
+  })
+
   it.each([
     ['CONCURRENCY', '0'],
     ['CONCURRENCY', '33'],
