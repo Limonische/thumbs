@@ -1,4 +1,4 @@
-FROM node:24.24.0-bookworm-slim AS base
+FROM node:24.24.0-trixie-slim AS base
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -12,7 +12,7 @@ COPY tsconfig.json tsconfig.build.json ./
 COPY src src
 RUN pnpm build
 
-FROM node:24.24.0-bookworm-slim
+FROM node:24.24.0-trixie-slim
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends ffmpeg tini \
   && rm -rf /var/lib/apt/lists/* \
