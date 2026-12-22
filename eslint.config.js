@@ -4,6 +4,33 @@ import { importX } from 'eslint-plugin-import-x'
 import { defineConfig } from 'eslint/config'
 import tseslint from 'typescript-eslint'
 
+const MODULE_LAYERS = [
+  ['database', 'file-system', 'queue', 'storage'],
+  ['catalog'],
+  ['scanner', 'thumbnail'],
+  ['metrics'],
+]
+
+const restrictModuleImports = (module, layer) => {
+  const forbidden = MODULE_LAYERS.slice(layer)
+    .flat()
+    .filter(name => name !== module)
+
+  return {
+    files: [`src/modules/${module}/**/*.ts`],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { regex: `^#src/(commands|modules/(${forbidden.join('|')}))/`, message: 'Import lower layers only' },
+          ],
+        },
+      ],
+    },
+  }
+}
+
 export default defineConfig(
   { ignores: ['dist', 'coverage', 'src/modules/database/migrations'] },
   js.configs.recommended,
@@ -28,6 +55,7 @@ export default defineConfig(
       'no-restricted-imports': ['error', { patterns: [{ regex: '^#src/(modules|commands)/' }] }],
     },
   },
+  MODULE_LAYERS.flatMap((modules, layer) => modules.map(module => restrictModuleImports(module, layer))),
   {
     files: ['test/**/*.ts'],
     rules: { '@typescript-eslint/unbound-method': 'off' },

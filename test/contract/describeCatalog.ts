@@ -10,7 +10,7 @@ import SourceMismatchException from '#src/modules/catalog/exceptions/SourceMisma
 import SourceRepository from '#src/modules/catalog/Source.repository'
 import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
 import VideoRepository from '#src/modules/catalog/Video.repository'
-import { attempts, videos } from '#src/modules/database/Database.schema'
+import { attempts, videos } from '#src/modules/catalog/Catalog.schema'
 import { createJob } from '#test/fakes/createJob'
 import type { TestDatabase } from '#test/fakes/createTestDatabase'
 

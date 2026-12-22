@@ -1,14 +1,14 @@
 import { and, count, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 
+import { attempts, videos } from '#src/modules/catalog/Catalog.schema'
 import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
 import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
 import type { VideoFailure } from '#src/modules/catalog/types/VideoFailure.type'
+import type { VideoFile } from '#src/modules/catalog/types/VideoFile.type'
 import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
 import { matchesJob } from '#src/modules/catalog/utils/matchesJob'
 import DatabaseRepository from '#src/modules/database/Database.repository'
-import { attempts, videos } from '#src/modules/database/Database.schema'
 import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
-import type { VideoFile } from '#src/modules/scanner/types/ScannedVideo.type'
 
 export type MarkMissingOptions = {
   seenBefore: Date

@@ -1,15 +1,13 @@
 import { fileURLToPath } from 'node:url'
 
-import type { ExtractTablesWithRelations } from 'drizzle-orm'
 import { sql } from 'drizzle-orm'
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core'
 
 import { CLOSE_DEADLINE_MS } from '#src/common/constants/Durations.constant'
 import { settlesWithin } from '#src/common/utils/settlesWithin'
-import * as schema from '#src/modules/database/Database.schema'
 import { withDatabaseErrors } from '#src/modules/database/utils/toDatabaseError'
 
-export type Database = PgDatabase<PgQueryResultHKT, typeof schema, ExtractTablesWithRelations<typeof schema>>
+export type Database = PgDatabase<PgQueryResultHKT>
 
 export type DatabaseConnection = {
   database: Database
@@ -47,7 +45,7 @@ const createPostgresDatabase = async (databaseUrl: string, queryTimeoutMs: numbe
   pool.on('error', () => undefined)
   pool.on('connect', client => client.on('error', () => undefined))
 
-  const database = drizzle({ client: pool, schema })
+  const database = drizzle({ client: pool })
 
   return {
     database,
@@ -69,7 +67,7 @@ const createEmbeddedDatabase = async (dataDir?: string): Promise<DatabaseConnect
   ])
 
   const client = await PGlite.create(dataDir)
-  const database = drizzle({ client, schema })
+  const database = drizzle({ client })
 
   return {
     database,

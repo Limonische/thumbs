@@ -1,10 +1,10 @@
 import { eq, sql } from 'drizzle-orm'
 
+import { attempts, videos } from '#src/modules/catalog/Catalog.schema'
 import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
 import type { AttemptOutcome, StartedAttempt } from '#src/modules/catalog/types/Attempt.type'
 import { matchesJob } from '#src/modules/catalog/utils/matchesJob'
 import DatabaseRepository from '#src/modules/database/Database.repository'
-import { attempts, videos } from '#src/modules/database/Database.schema'
 import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
 
 export default class AttemptRepository extends DatabaseRepository {

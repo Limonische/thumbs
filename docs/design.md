@@ -367,8 +367,8 @@ src/
     thumbnail/     Thumbnail.processor.ts, Thumbnail.generator.ts, Ffmpeg.process.ts
     storage/       Local.storage.ts, S3.storage.ts, Deadline.storage.ts
     queue/         Memory.queue.ts, BullMq.producer.ts, BullMq.consumer.ts
-    catalog/       Video.repository.ts, Attempt.repository.ts, Prune.service.ts
-    database/      schema, connections, migrations
+    catalog/       Catalog.schema.ts, Video.repository.ts, Attempt.repository.ts, Prune.service.ts
+    database/      connections, migrations, Database.lock.ts
     metrics/       Metrics.observer.ts, Metrics.server.ts
 test/
   unit/  contract/  integration/  fakes/
@@ -376,6 +376,13 @@ docs/
   design.md
 README.md
 ```
+
+Modules form layers, and each may only import from a lower one, so none depend on each other in a circle. ESLint checks this:
+
+1. `metrics`
+2. `scanner`, `thumbnail`
+3. `catalog`
+4. `database`, `file-system`, `queue`, `storage`
 
 ## 11. Testing
 

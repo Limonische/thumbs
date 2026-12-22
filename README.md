@@ -143,8 +143,8 @@ src/
     queue/        in-memory queue, BullMQ
     storage/      local disk, S3
     file-system/  access to the source folder
-    catalog/      videos, attempts, pruning
-    database/     schema, migrations, connections
+    catalog/      tables, videos, attempts, pruning
+    database/     connections, migrations, the lock
     metrics/      Prometheus metrics, health checks
 test/
   unit/  contract/  integration/  fakes/
@@ -171,7 +171,7 @@ pnpm check                # lint, formatting, types and unit tests, in parallel
 pnpm test                 # unit tests: no Docker, no ffmpeg
 pnpm test:contract        # the real Redis and S3 implementations, needs Docker
 pnpm test:integration     # real ffmpeg, processes, crashes and outages, needs both
-pnpm db:generate          # create a migration after changing Database.schema.ts
+pnpm db:generate          # create a migration after changing Catalog.schema.ts
 ```
 
 The Docker tests start their own containers on random ports and remove them afterwards.

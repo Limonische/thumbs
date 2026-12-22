@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
 import { createDatabase } from '#src/modules/database/createDatabase'
-import { attempts } from '#src/modules/database/Database.schema'
+import { attempts } from '#src/modules/catalog/Catalog.schema'
 import type { StartedS3 } from '#test/containers'
 import { S3_CREDENTIALS, startS3 } from '#test/containers'
 import { createProxy } from '#test/integration/createProxy'
