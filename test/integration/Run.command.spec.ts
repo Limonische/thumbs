@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
+import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it as baseIt } from 'vitest'
 
+import { createDatabase } from '#src/modules/database/createDatabase'
 import { createCorruptVideo, createVideo, getImageSize } from '#test/integration/createSamples'
 import { FAKE_FFMPEG_PATH, runCli, startCli } from '#test/integration/runCli'
 
@@ -245,6 +247,31 @@ describe.concurrent('thumbs run', () => {
 
     expect(stdout).toContain('1 generated, 0 failed, 3 unchanged')
     expect(exitCode).toBe(0)
+  })
+
+  it('removes thumbnails of deleted videos only after a week and on request', async ({
+    workspace: { folder, videos, thumbnails, run },
+  }) => {
+    const prune = (...parameters: string[]) => runCli(['prune', videos, ...parameters], { cwd: folder })
+
+    await run()
+    await rm(join(videos, 'a.mp4'))
+    await run()
+    expect((await prune()).stdout).toBe('Nothing to remove\n')
+
+    const connection = await createDatabase({ dataDir: join(folder, '.thumbs', 'database') })
+
+    await connection.database.execute(
+      sql`update videos set "missingSince" = now() - interval '8 days' where path = 'a.mp4'`,
+    )
+    await connection.close()
+
+    expect(await prune()).toMatchObject({ exitCode: 0, stdout: expect.stringContaining('  a.mp4\n') as string })
+    expect(await listFiles(thumbnails)).toContain('a.mp4.jpg')
+    expect(await runCli(['prune', folder, '--apply'], { cwd: folder })).toMatchObject({ exitCode: 2 })
+
+    expect(await prune('--apply')).toMatchObject({ exitCode: 0, stdout: 'Removed 1 thumbnail\n' })
+    expect(await listFiles(thumbnails)).toEqual(['UPPER.MP4.jpg', 'trips/b.mov.jpg'])
   })
 
   it('does not create a database just to show its status', async ({ workspace: { folder } }) => {

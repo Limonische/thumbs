@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, count, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 
 import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
 import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
@@ -148,5 +148,34 @@ export default class VideoRepository extends DatabaseRepository {
         .orderBy(videos.path)
         .limit(limit),
     )
+  }
+
+  public async countMissing() {
+    const [counts] = await this.query(database =>
+      database.select({ missing: count(videos.missingSince), total: count() }).from(videos),
+    )
+
+    return { missing: counts?.missing ?? 0, total: counts?.total ?? 0 }
+  }
+
+  public async listRemovable(missingBefore: Date): Promise<VideoRecord[]> {
+    return await this.query(database =>
+      database.select().from(videos).where(lt(videos.missingSince, missingBefore)).orderBy(videos.path),
+    )
+  }
+
+  public async clearMissing(id: number) {
+    await this.query(database => database.update(videos).set({ missingSince: null }).where(eq(videos.id, id)))
+  }
+
+  public async removeMissing(id: number) {
+    const removed = await this.query(database =>
+      database
+        .delete(videos)
+        .where(and(eq(videos.id, id), isNotNull(videos.missingSince)))
+        .returning({ id: videos.id }),
+    )
+
+    return removed.length > 0
   }
 }
