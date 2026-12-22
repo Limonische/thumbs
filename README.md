@@ -40,30 +40,42 @@ The images are in `thumbnails/`. Two of the samples fail on purpose: one is corr
 
 These six files cover the main path:
 
-1. [`Run.command.ts`](src/commands/Run.command.ts): the whole program on one page
-2. [`Scan.service.ts`](src/modules/scanner/Scan.service.ts): finds new and changed videos and queues them
-3. [`Thumbnail.service.ts`](src/modules/thumbnail/Thumbnail.service.ts): handles one video, from the job to the stored image
-4. [`Thumbnail.generator.ts`](src/modules/thumbnail/Thumbnail.generator.ts): runs ffmpeg with a time limit and checks the result
-5. [`BestFrame.process.ts`](src/modules/thumbnail/BestFrame.process.ts): compares 8 frames of a video and keeps the best
-6. [`Database.schema.ts`](src/modules/database/Database.schema.ts): what is remembered about each video
+1. [`run.ts`](src/commands/run.ts): the whole program on one page
+2. [`ScanService.ts`](src/features/scan/ScanService.ts): finds new and changed videos and queues them
+3. [`ThumbnailService.ts`](src/features/thumbnail/ThumbnailService.ts): handles one video, from the job to the stored image
+4. [`ThumbnailGenerator.ts`](src/features/thumbnail/ThumbnailGenerator.ts): runs ffmpeg with a time limit and checks the result
+5. [`BestFrameProcess.ts`](src/features/thumbnail/BestFrameProcess.ts): compares 8 frames of a video and keeps the best
+6. [`schema.ts`](src/infrastructure/database/schema.ts): what is remembered about each video
 
-Two things help on a first read. `outages.run(() => x())` means `x()`, repeated while a service is down. The classes are created and connected in `commands/utils/`.
+`outages.run(() => x())` means `x()`, repeated while a service is down.
 
 ```
 src/
-  commands/       one file per command, with their shared setup in utils/
-  common/         settings, logging, exceptions, helpers
-  modules/
-    scanner/      find videos and queue them
-    thumbnail/    make one thumbnail with ffmpeg
-    queue/        in memory, or Redis with BullMQ
-    storage/      local disk, or S3
-    file-system/  read the source folder
-    database/     tables and queries
-    prune/        clean up after deleted videos
-    metrics/      Prometheus metrics and health checks
-    resilience/   outages, frozen drives and crashes
+  config.ts         all settings
+
+  commands/         what you can type, one file each
+  setup/            creates the objects and connects them
+
+  features/         what the app does
+    scan/           find videos and queue them
+    thumbnail/      make one thumbnail with ffmpeg
+    prune/          clean up after deleted videos
+
+  infrastructure/   what the app talks to
+    database/       tables and queries
+    queue/          in memory, or Redis with BullMQ
+    storage/        local disk, or S3
+    filesystem/     the source folder
+    metrics/        Prometheus metrics and health checks
+
+  shared/           used everywhere
+    resilience/     outages, frozen drives and crashes
+    exceptions/
+    utils/
 ```
+
+- **Imports:** `commands`, `setup`, `features`, `infrastructure` and `shared` only import from the ones after them in this list. ESLint checks this.
+- **File names:** a file is named after what it exports, `S3Storage.ts` for a class and `createStorage.ts` for a function.
 
 [`docs/design.md`](docs/design.md) explains the decisions and what happens when things go wrong.
 
@@ -86,14 +98,14 @@ src/
 | Change                   | Where                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------- |
 | Image size               | `SCALE` in `ffmpegParameters.ts`                                                                  |
-| Image format             | `ImageFormat.constant.ts`                                                                         |
-| Which frame is chosen    | `SPOTS` in `BestFrame.process.ts` for where to look, `scoreFrame.ts` for what counts as good      |
-| Which videos are skipped | `isVideo` in `Video.scanner.ts` by name, `readVideo` by size or age                               |
-| Video extensions         | The `VIDEO_EXTENSIONS` setting, or its default in `App.config.ts`                                 |
+| Image format             | `imageFormat.ts`                                                                                  |
+| Which frame is chosen    | `SPOTS` in `BestFrameProcess.ts` for where to look, `scoreFrame.ts` for what counts as good       |
+| Which videos are skipped | `isVideo` in `VideoScanner.ts` by name, `readVideo` by size or age                                |
+| Video extensions         | The `VIDEO_EXTENSIONS` setting, or its default in `config.ts`                                     |
 | Errors without a retry   | `PERMANENT_ERRORS` in `ffmpegErrors.ts`                                                           |
-| Another storage          | Implement `ThumbnailStorageInterface`, then add it to `createStorage.ts` and `App.config.ts`      |
+| Another storage          | Implement `ThumbnailStorageInterface`, then add it to `createStorage.ts` and `config.ts`          |
 | Another queue            | Implement `JobProducerInterface` and `JobConsumerInterface`, then use them in `scan` and `worker` |
-| A column in the database | `Database.schema.ts`, then `pnpm db:generate`                                                     |
+| A column in the database | `schema.ts`, then `pnpm db:generate`                                                              |
 
 Finished videos keep their thumbnail after such a change. To create all of them again, delete `thumbnails/` and run `thumbs run <folder> --verify`.
 

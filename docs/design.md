@@ -21,7 +21,7 @@ Left out on purpose: an API or web page, several sizes per video, Kubernetes man
 - **The queue decides who works on what, the database records what is known.** The database has no "processing" status, because it would be wrong after every crash.
 - **Rescanning instead of file system events.** Events are unreliable on network drives and lost while the process is down, so full scans would be needed anyway.
 - **Nothing is deleted automatically.** A disconnected drive looks like an empty folder.
-- **No framework.** Classes receive what they need through constructors, and `commands/` puts them together.
+- **No framework.** Classes receive what they need through constructors. `setup/` does by hand what a dependency injection container would do.
 
 One database and one output location serve one source folder. Otherwise, scanning a second folder would mark the first one's videos missing. The first scan saves the source path, and later commands with another one stop, unless `--relocate` says that the folder has moved. A random library ID names the queue, so several libraries can share one Redis. Every worker needs the source folder at the same path.
 
@@ -35,13 +35,6 @@ The brief allows changing its interfaces:
 - **The queue** is split into `JobProducerInterface` and `JobConsumerInterface`, because a scanner only adds jobs and a worker only takes them.
 
 Storage and queue each have one test suite in `test/contract/` that every implementation passes. A new one needs a short spec file, and throws `UnavailableException` for outages to make workers wait.
-
-Modules form layers, and each may only import from a layer above it in this list. ESLint checks this:
-
-1. `file-system`, `queue`, `storage`
-2. `database`, `resilience`
-3. `prune`, `scanner`, `thumbnail`
-4. `metrics`
 
 ## Scanning
 
@@ -158,5 +151,5 @@ PGlite allows one process at a time, so commands take a lock. It is a folder, be
 
 - **Better frames:** a face detection or aesthetics model could replace `scoreFrame`.
 - **Several sizes per video:** add the size to the job and the storage key, and let ffmpeg write all of them in one run.
-- **An API or a web page:** `Video.repository.ts` already answers what exists and what failed.
+- **An API or a web page:** `VideoRepository.ts` already answers what exists and what failed.
 - **Kubernetes:** the image, health checks and shutdown are ready. Scale workers on `thumbnails_waiting`.
