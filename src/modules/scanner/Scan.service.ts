@@ -1,0 +1,117 @@
+import { setTimeout as sleep } from 'node:timers/promises'
+
+import type { Logger } from 'pino'
+
+import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
+import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
+import type VideoRepository from '#src/modules/catalog/Video.repository'
+import type JobProducerInterface from '#src/modules/queue/interfaces/JobProducer.interface'
+import type { ScannedVideo } from '#src/modules/scanner/types/ScannedVideo.type'
+import type { ScanSummary } from '#src/modules/scanner/types/ScanSummary.type'
+import type VideoScanner from '#src/modules/scanner/Video.scanner'
+import type ThumbnailStorageInterface from '#src/modules/storage/interfaces/ThumbnailStorage.interface'
+
+export type ScanServiceDependencies = {
+  scanner: VideoScanner
+  videos: VideoRepository
+  producer: JobProducerInterface
+  storage: ThumbnailStorageInterface
+  logger: Logger
+}
+
+export type ScanServiceOptions = {
+  batchSize: number
+  maxWaiting: number
+  pollMs: number
+}
+
+export type ScanOptions = {
+  sourceDir: string
+  verify: boolean
+  signal: AbortSignal
+}
+
+export default class ScanService {
+  constructor(
+    private readonly dependencies: ScanServiceDependencies,
+    private readonly options: ScanServiceOptions = { batchSize: 500, maxWaiting: 10_000, pollMs: 1_000 },
+  ) {}
+
+  public async scan(options: ScanOptions): Promise<ScanSummary> {
+    const { scanner, videos, logger } = this.dependencies
+    const summary: ScanSummary = { found: 0, queued: 0, missing: 0, unreadablePaths: [] }
+
+    const startedAt = await videos.currentTime()
+    const scannedVideos = scanner.walk(options.sourceDir, (path, error) => {
+      logger.warn({ path, error }, 'Skipped an unreadable path')
+      summary.unreadablePaths.push(path)
+    })
+
+    let batch: ScannedVideo[] = []
+
+    for await (const video of scannedVideos) {
+      options.signal.throwIfAborted()
+
+      summary.found++
+      batch.push(video)
+
+      if (batch.length < this.options.batchSize) continue
+
+      summary.queued += await this.processBatch(batch, options)
+      batch = []
+    }
+
+    summary.queued += await this.processBatch(batch, options)
+
+    options.signal.throwIfAborted()
+
+    summary.missing = await videos.markMissing({ seenBefore: startedAt, unreadablePaths: summary.unreadablePaths })
+
+    return summary
+  }
+
+  private async processBatch(batch: ScannedVideo[], { verify, signal }: ScanOptions) {
+    const { videos, producer } = this.dependencies
+
+    await videos.touch(batch.filter(({ isSettling }) => isSettling).map(({ path }) => path))
+
+    const records = await videos.record(batch.filter(({ isSettling }) => !isSettling))
+    const pending = records.filter(({ status }) => status === VideoStatus.PENDING)
+
+    if (verify) pending.push(...(await this.resetVideosWithoutThumbnail(records)))
+
+    if (!pending.length) return 0
+
+    await this.waitForCapacity(signal)
+    await producer.enqueue(pending.map(({ id, path, size, modifiedAt }) => ({ videoId: id, path, size, modifiedAt })))
+
+    return pending.length
+  }
+
+  private async resetVideosWithoutThumbnail(records: VideoRecord[]) {
+    const { videos, storage } = this.dependencies
+
+    const checks = records
+      .filter(({ status }) => status === VideoStatus.DONE)
+      .map(async record => ({
+        record,
+        isStored: record.thumbnailKey !== null && (await storage.exists(record.thumbnailKey)),
+      }))
+
+    const withoutThumbnail = (await Promise.all(checks)).filter(({ isStored }) => !isStored).map(({ record }) => record)
+
+    await videos.markPending(withoutThumbnail.map(({ id }) => id))
+
+    return withoutThumbnail
+  }
+
+  private async waitForCapacity(signal: AbortSignal) {
+    const { producer } = this.dependencies
+
+    while ((await producer.countWaiting()) > this.options.maxWaiting) {
+      await sleep(this.options.pollMs, undefined, { signal })
+    }
+
+    signal.throwIfAborted()
+  }
+}

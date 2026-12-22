@@ -58,6 +58,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "drizzle-orm": "^0.45.4",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "pino": "^10.4.0"
   }
 }
