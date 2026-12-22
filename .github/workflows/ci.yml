@@ -49,3 +49,15 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
       - uses: ./.github/actions/setup
       - run: pnpm test:integration
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --tag thumbs .
+      - name: Generate a thumbnail in the container
+        run: >
+          docker run --rm --entrypoint sh thumbs -c
+          "mkdir videos && ffmpeg -loglevel error -f lavfi -i testsrc2=duration=1 videos/a.mp4 && thumbs run videos"

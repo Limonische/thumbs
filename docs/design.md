@@ -351,7 +351,7 @@ BullMQ 6 can also run on Postgres, which would remove Redis from the setup. Redi
 | Import paths           | `#src/*` through `package.json` `imports`, which Node and TypeScript both resolve without a plugin                          |
 | husky, lint-staged     | Lint and format staged files                                                                                                |
 | commitlint             | Conventional commits                                                                                                        |
-| GitHub Actions         | Lint and types, unit, contract and integration tests as parallel jobs                                                       |
+| GitHub Actions         | Lint and types, unit, contract and integration tests, and the Docker image as parallel jobs                                 |
 
 ## 10. Structure
 
