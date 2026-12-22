@@ -1,0 +1,398 @@
+# Thumbnail generation service: design
+
+Status: draft for approval, 2026-12-22
+
+## 1. Intent
+
+Scan a file system for video files and generate a thumbnail image for each one.
+
+This is a take-home assignment for Insightful. The code will be reviewed live, and small changes may be requested on the spot. The brief asks for scalability, testability and a healthy project structure, and leaves the other design choices open.
+
+Success means:
+
+- One command produces real thumbnails on a laptop with no services running.
+- The same core code runs as many workers behind a queue.
+- Every design choice can be explained in a sentence or two, and common changes touch one file.
+
+### Goals
+
+- Process large trees without loading them into memory.
+- Survive failing, hanging and crashing ffmpeg processes, and crashing workers.
+- Make re-runs cheap and safe.
+- Make storage and queue backends replaceable.
+- Answer "what failed, and why?" after the fact.
+
+### Non-goals
+
+Public API, web UI, authentication, Kubernetes manifests, several thumbnail sizes per video, file system events. The README explains how each could be added.
+
+### Anti-goals
+
+- Abstractions with only one realistic implementation.
+- A reviewer needing Docker just to see the program work.
+- Any automatic deletion that a disconnected drive could trigger.
+
+## 2. Approaches considered
+
+| Approach | Trade-off |
+|---|---|
+| A. One-shot command with in-process concurrency | Simplest to run, limited to one machine |
+| **B. Scanner and workers over a queue (chosen)** | Scales across machines, needs Redis and Postgres |
+| C. Long-running watcher | Picks up new files by itself, needs care with half-copied files and disconnected drives |
+
+B is the target architecture. A and C are also available, because they differ only in two independent settings: where jobs run (in-process or Redis) and when scans happen (once or repeatedly).
+
+| | Once | Repeatedly |
+|---|---|---|
+| In-process | `thumbs run` | `thumbs run --watch` |
+| Redis and workers | `thumbs scan` + `thumbs worker` | `thumbs scan --watch` + `thumbs worker` |
+
+## 3. Architecture
+
+```
+           scan                                    worker x N
+  ┌───────────────────────┐            ┌────────────────────────────────┐
+  │ walk > filter > record│──> queue ──│ ffmpeg > check > store > record│
+  └───────────┬───────────┘            └──────────┬──────────┬──────────┘
+              │                                   │          │
+              └────────────> database <───────────┘          └──> storage
+```
+
+- **The queue decides who works on what.** The database never holds a "processing" status, because it would be wrong after a crash.
+- **The database records what is known about each video and what happened to it.**
+- **Storage holds the images.**
+
+One database and one output location serve one source folder. The first scan saves the source path in the database, and every later command that uses a different one stops with exit code 2. Otherwise, scanning a second folder would mark the first one's videos missing and overwrite thumbnails with equal paths. `--relocate` accepts a folder that has moved.
+
+Every worker needs the source folder mounted at the same path, because ffmpeg takes a path.
+
+### Commands
+
+| Command | Purpose | Needs |
+|---|---|---|
+| `thumbs run [source]` | Scan and generate in one process | Source, storage, ffmpeg |
+| `thumbs scan [source]` | Record videos and queue jobs | Source, Redis, Postgres |
+| `thumbs worker` | Process queued jobs | Source, storage, ffmpeg, Redis, Postgres |
+| `thumbs status` | Show counts and recent failures | Database |
+| `thumbs retry-failed` | Mark failed videos as pending and reset `unfinishedAttempts`, so the next scan or run queues them | Database |
+| `thumbs prune` | Preview or remove thumbnails of deleted videos | Source, storage, database |
+| `thumbs migrate` | Apply database migrations | Postgres |
+
+`run` applies migrations itself. In the distributed setup `migrate` runs once before the other services, so workers don't race each other.
+
+All commands read the same settings from flags, environment variables or a `.env` file:
+
+| Setting | Default |
+|---|---|
+| `SOURCE_DIR` | None, required where the table says so |
+| `STORAGE_DRIVER` | `local`, or `s3` with its bucket settings |
+| `OUTPUT_DIR` | `./thumbnails`, for local storage |
+| `DATA_DIR` | `./.thumbs`, for the embedded database |
+| `DATABASE_URL`, `REDIS_URL` | None, required by `scan` and `worker` |
+| `FFMPEG_PATH` | `ffmpeg` on the `PATH` |
+
+Commands check what they need at startup. A missing ffmpeg stops the command instead of failing every video.
+
+Exit codes: `0` success, `1` finished, but videos failed or folders were unreadable during this command, `2` could not run (bad configuration, unreadable source folder, unreachable service).
+
+## 4. Interfaces
+
+The brief allows changing its interfaces. Changes are listed with their reasons.
+
+```ts
+export default interface FileSystemInterface {
+  listDirectory(path: string): AsyncIterable<DirectoryEntry>
+  getFileInfo(path: string): Promise<FileInfo | null>
+}
+```
+
+- Asynchronous, because a synchronous call to a remote file system blocks the whole process.
+- Lists one directory at a time, so the scanner controls recursion and memory.
+- `openFile` becomes `getFileInfo`, since it returns information and opens nothing. It gains `modifiedAt` and returns `null` when the file is gone.
+
+```ts
+export default interface ThumbnailProcessInterface {
+  kill(): void
+  waitForCompletion(): Promise<number>
+  getStderr(): string
+}
+
+export type StartThumbnailProcess = (videoPath: string, outputPath: string) => ThumbnailProcessInterface
+```
+
+- Same shape as the brief.
+
+```ts
+export default interface ThumbnailStorageInterface {
+  store(key: string, filePath: string): Promise<void>
+  exists(key: string): Promise<boolean>
+  delete(key: string): Promise<void>
+}
+```
+
+- `store` publishes a complete image or nothing. `delete` succeeds when the key is already gone.
+
+```ts
+export default interface JobProducerInterface {
+  enqueue(jobs: ThumbnailJob[]): Promise<void>
+  countWaiting(): Promise<number>
+  close(): Promise<void>
+}
+
+export default interface JobConsumerInterface {
+  start(processJob: ProcessJob): void
+  stop(deadlineMs: number): Promise<void>
+}
+```
+
+- Split in two, because the scanner only produces and the worker only consumes.
+- `ProcessJob` receives the job, the attempt number with a flag for the last one, and an abort signal. The queue owns retries. The processor records a final failure in the database before reporting it to the queue, so a failure is never lost between the two.
+- `enqueue` ignores a job that is already waiting or active.
+
+| Interface | Ships with | Could add later |
+|---|---|---|
+| `ThumbnailStorageInterface` | Local disk, S3 | GCS, Azure |
+| `JobProducerInterface`, `JobConsumerInterface` | In-memory, BullMQ | SQS, RabbitMQ |
+| `FileSystemInterface` | Node | Other remote file systems |
+| `StartThumbnailProcess` | ffmpeg | Other generators |
+
+## 5. Data model
+
+**`videos`**
+
+| Column | Notes |
+|---|---|
+| `id` | Primary key |
+| `path` | Relative to the source folder, unique |
+| `size`, `modifiedAt` | The version of the file, `modifiedAt` in whole milliseconds |
+| `status` | `pending`, `done` or `failed` |
+| `thumbnailKey` | Set when done |
+| `lastError` | Set when failed |
+| `unfinishedAttempts` | Attempts in a row that started and never recorded a result |
+| `lastSeenAt` | Updated by every scan that finds the file |
+| `missingSince` | Set when a complete scan no longer finds it |
+
+**`attempts`**
+
+| Column | Notes |
+|---|---|
+| `id`, `videoId` | Removed together with the video |
+| `size`, `modifiedAt` | The version that was processed |
+| `startedAt`, `durationMs` | |
+| `result` | `succeeded`, `failed`, `timed-out`, `superseded`, `interrupted` by a shutdown, or empty if the worker died |
+| `errorOutput` | Last 4 KB of stderr |
+
+Postgres serves the distributed setup. `thumbs run` uses PGlite, which is Postgres embedded in the process, stored in `DATA_DIR`. Both use one schema and one set of migrations. PGlite allows one process at a time, so commands take a lock file and fail with a clear message if another one is running. Setting `DATABASE_URL` makes every command use Postgres.
+
+## 6. Behaviour
+
+### Scanning
+
+1. Walk the tree one directory at a time. Skip symlinks, which avoids loops, and skip the output folder.
+2. Keep files with a known video extension, compared without case. The list is configurable.
+3. Record files in batches of 500:
+   - new, or size or modified time changed: `pending`, with `lastError` and `unfinishedAttempts` reset
+   - unchanged: update `lastSeenAt` and clear `missingSince`
+4. Queue every `pending` video in the batch. Videos marked `done` or `failed` are skipped.
+5. If more than 10,000 jobs are waiting, pause until the backlog shrinks. This protects Redis memory.
+6. After a complete walk, set `missingSince` on videos that were not seen.
+
+An unreadable subfolder is logged and skipped, and nothing beneath it is marked missing. A folder that takes longer than 30 seconds to answer counts as unreadable. An unreadable source folder stops the scan. A scan that crashes marks nothing missing.
+
+`--verify` also checks that each `done` thumbnail still exists in storage, and marks it `pending` if not.
+
+### Processing a job
+
+1. Read the file information. If the file is gone or its version differs from the job, record `superseded` and stop. The next scan handles the new version. If the source folder itself is empty or unreadable, treat it as an outage instead.
+2. If `unfinishedAttempts` is already 3, mark the video `failed` and stop. If it is 2, wait until this video can run alone in the worker. Then add 1 and insert the `attempts` row, in one transaction.
+3. Run ffmpeg into a new local temporary folder.
+4. Require exit code 0 **and** a non-empty image, so success never depends on the exit code alone.
+5. Check the file version again, so a thumbnail of an older version is not stored.
+6. Store the image, then mark the video `done`, only if the row still has the same version.
+7. Always remove the temporary folder.
+
+Recording any result, including a failure or an interruption, sets `unfinishedAttempts` back to 0. Only a worker that dies leaves it raised, so a video that keeps taking down its worker is given up after three tries, with or without Redis. A crash also raises the counter of healthy videos running beside the bad one. Running the last try alone clears them, because only the bad video can then crash the worker.
+
+A job can run twice, for example after a crash between the two writes in step 6. That is safe, because it overwrites the same thumbnail with the same content.
+
+### Duplicates
+
+The job ID is `thumb-` plus a SHA-256 hash of path, size and modified time. Overlapping scans therefore cannot queue the same version twice. Finished and failed jobs are removed from Redis, because the database keeps the history and BullMQ would silently ignore a new job with a retained ID.
+
+### Failures
+
+| Failure | Handling |
+|---|---|
+| ffmpeg reports a corrupt file or no video stream | Fail immediately, no retry |
+| Any other error for one video | Up to 3 attempts, exponential backoff from 5 seconds with jitter |
+| Storage, database or source folder unavailable | Wait and retry in place, without using up an attempt |
+| Longer than the timeout (default 2 minutes) | Kill, wait up to 5 seconds, count as a failed attempt |
+| Process still alive 5 seconds after the kill | Release the slot and count the process as stuck until it exits |
+| File system call longer than 30 seconds | Fail the attempt and count the call as stuck until it returns |
+| Worker crash | BullMQ hands the job to another worker, up to the limit of three unfinished attempts |
+
+Permanent errors are recognised by known stderr messages. Unknown messages are retried, since a needless retry costs less than a wrongly abandoned video. One failed video never stops a run.
+
+`kill` sends `SIGKILL`, since ffmpeg only writes to a temporary folder and has nothing to clean up. A process can survive it only while frozen inside the operating system, usually on a disconnected network drive. File system calls can freeze in the same way, so both are counted together. Once that number reaches the concurrency limit, the worker takes no more jobs and reports itself as not ready until some finish. This stops work piling up on a dead drive.
+
+Frozen file system calls also occupy Node's thread pool, which has 4 threads by default and is shared with DNS lookups. The pool is therefore sized above the concurrency limit.
+
+During an outage, waiting jobs hold their slots, so the worker pauses by itself and an S3 incident cannot turn the backlog into failed videos. Retries back off to at most 30 seconds apart, and the worker reports itself as not ready. `run` gives up after one minute of outage, or when the stuck limit is reached. It exits with code 2 and leaves the remaining videos `pending`.
+
+### Shutdown
+
+On `SIGINT` or `SIGTERM`, stop taking jobs and let active ones finish for up to 30 seconds. After that, kill ffmpeg, record the attempt as `interrupted` and exit without reporting an outcome to the queue. The video stays `pending`. BullMQ returns the job to the queue once its lock expires, and an in-process run leaves the video for the next run. The deadline is ours because BullMQ's `close()` has no timeout.
+
+BullMQ counts each such recovery as a stall and by default allows only one. The limit is raised to 10, so repeated deployments don't fail healthy videos and our own limit on crashes is reached first. If BullMQ ever does give up, the video is still `pending`, so the next scan queues it again.
+
+### Watching
+
+`--watch` repeats the scan on an interval (default 60 seconds), counted from the end of the previous scan. Rescanning is used instead of file system events, which are unreliable on network mounts and lost while the process is down. Files modified in the last 10 seconds are left for a later scan, since they may still be copying. This delay is off by default without `--watch`.
+
+If the source folder is unreadable on the first scan, the command exits with code 2, since that is probably a configuration mistake. On later scans it logs the problem and tries again after the interval.
+
+### Storage
+
+The key mirrors the source tree and keeps the original extension: `trips/a.mp4` becomes `trips/a.mp4.jpg`, which cannot collide with `trips/a.mov`.
+
+- **Local:** copy to a temporary name in the destination folder, then rename.
+- **S3:** a single upload, which S3 publishes only when complete.
+
+### Pruning
+
+A disconnected network drive often looks like an empty folder, so "not found" is treated as a suspicion rather than a fact.
+
+1. Only complete scans mark videos missing. A video that reappears is unmarked.
+2. A thumbnail becomes removable after 7 days missing.
+3. If more than 10 videos and more than 10% of the catalogue are missing, nothing is removed without `--force`. An empty or unreadable source folder always stops the command, which also protects small libraries.
+4. `thumbs prune` only shows what it would remove. `--apply` removes it.
+5. Each file is checked once more just before removal. The thumbnail is deleted first, then the row, so a crash can be repeated safely.
+
+Known gap: a small nested drive that stays disconnected for more than 7 days without an error. The preview is the last safeguard. The README suggests a marker file for setups that need more.
+
+### ffmpeg
+
+`ffmpeg -nostdin -loglevel error -y -i file:<video> -vf scale=640:-2,thumbnail -frames:v 1 <output>.jpg`
+
+The `thumbnail` filter picks a representative frame from the first 100, about 4 seconds at 25 frames per second. That skips short black intros but not longer ones. Scaling comes first so fewer pixels are held in memory. Arguments are passed as an array, never through a shell.
+
+## 7. Observability
+
+- **Logs:** structured JSON with the video path, job ID and attempt. Readable format in a terminal.
+- **Metrics** (worker, Prometheus format at `/metrics`): jobs by result, duration histogram, active jobs, waiting jobs, stuck operations.
+- **Health** (worker): `/health/live` for the process, `/health/ready` for Redis, the database, storage and the stuck limit.
+- **`thumbs status`:**
+
+```
+1,204 done   3 pending   2 failed
+  a.mp4        moov atom not found   1 attempt
+  trips/b.mkv  timed out             3 attempts
+```
+
+## 8. Stack
+
+| Choice | Reason |
+|---|---|
+| TypeScript 6.0, Node 24, ES modules | Insightful uses TypeScript. Version 6.0 because `typescript-eslint` does not support 7 yet |
+| pnpm | Fast, strict about undeclared dependencies |
+| BullMQ, Redis | Retries, backoff and crash recovery ready-made |
+| Drizzle, Postgres, PGlite | One schema for both database setups |
+| AWS SDK v3 | S3 and compatible services |
+| Commander, zod, pino, prom-client | Commands, configuration checks, logs, metrics |
+| Vitest, Testcontainers | Tests, including real Redis, Postgres and S3 |
+| tsx, tsc | Development and builds. Node's own TypeScript support rejects enums and parameter properties, which this code style uses |
+
+No framework or dependency injection container. Classes receive dependencies through constructors, and each command wires up its own.
+
+BullMQ 6 can also run on Postgres, which would remove Redis from the setup. Redis is used because it is BullMQ's default and most proven backend, and because it keeps queue traffic away from the database. Switching would be contained in the two BullMQ classes.
+
+## 9. Code style
+
+- **Formatting:** 120 columns, 2 spaces, no semicolons, single quotes, trailing commas, `x => x`.
+- **Files:** one class, interface or enum per file, as the default export, named by role: `Video.scanner.ts`, `S3.storage.ts`, `Thumbnail.storage.interface.ts`, `VideoStatus.enum.constant.ts`. Types and utility functions use named exports. Utility files use camelCase.
+- **Folders:** `src/modules/<feature>/` with `config`, `constants`, `interfaces`, `types` and `exceptions` inside when needed. Shared code goes in `src/common`.
+- **Classes:** explicit `public` and `private` on every member except constructors, `private readonly` constructor parameters, contracts suffixed `Interface`.
+- **Imports:** built-ins, then packages, then project files, separated by blank lines. Absolute project paths, no `../..`. `import type` for types.
+- **Control flow:** early returns, one-line guards without braces, small private methods.
+- **No comments.** Reasons belong in this document and the README. The only exception is code that a reader would otherwise "fix" and break.
+
+### Tooling
+
+| Tool | Setup |
+|---|---|
+| `.editorconfig` | UTF-8, LF, two spaces |
+| Prettier | The formatting above, run separately from ESLint |
+| ESLint 10, flat config | `typescript-eslint` type-checked rules, member accessibility, import order, `consistent-type-imports`, no floating promises |
+| TypeScript | `strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `noUnusedLocals`, `noUnusedParameters` |
+| Import paths | `#src/*` through `package.json` `imports`, which Node and TypeScript both resolve without a plugin |
+| husky, lint-staged | Lint and format staged files |
+| commitlint | Conventional commits |
+| GitHub Actions | Lint, type check, unit and integration tests as parallel jobs |
+
+## 10. Structure
+
+```
+src/
+  cli.ts
+  commands/        Run.command.ts, Scan.command.ts, Worker.command.ts, Status.command.ts,
+                   RetryFailed.command.ts, Prune.command.ts, Migrate.command.ts
+  common/          config, logger, shared utils
+  modules/
+    file-system/   Node.file-system.ts
+    scanner/       Video.scanner.ts, Scan.service.ts
+    thumbnail/     Thumbnail.processor.ts, Ffmpeg.process.ts
+    storage/       Local.storage.ts, S3.storage.ts
+    queue/         Memory.queue.ts, BullMq.producer.ts, BullMq.consumer.ts
+    catalog/       Video.repository.ts, Attempt.repository.ts, Prune.service.ts
+    database/      schema, connections, migrations
+    metrics/       Metrics.server.ts
+test/
+  unit/  contract/  integration/  fakes/
+docs/
+  design.md
+README.md
+```
+
+## 11. Testing
+
+- **Unit:** fakes for the file system and ffmpeg, PGlite for the database. No Docker, no ffmpeg, no real waiting: timeouts and backoff use fake timers.
+- **Contract:** one suite per interface with several implementations. Local and S3 storage pass the same tests, and so do the in-memory and BullMQ queues.
+- **Integration:** real ffmpeg on short videos generated by ffmpeg itself, and real Redis, Postgres and S3 through Testcontainers.
+- **Crash recovery:** start two worker processes, kill one with `SIGKILL` mid-job, and check that the other finishes it. A second test kills the worker on every attempt and checks that the video is marked `failed` after three, while healthy videos running beside it finish.
+- **Outage:** stop storage during a run, start it again, and check that every video finishes and none is marked `failed`.
+
+Unit, contract and integration tests are separate Vitest projects, so they can run in parallel and the fast ones can run alone.
+
+## 12. Demo
+
+`docker compose up --scale worker=3` starts Redis (append-only file on, `noeviction`), Postgres, SeaweedFS as the S3 server, `migrate`, `scan --watch` and three workers. A script generates sample videos, including a corrupt one. SeaweedFS is used because MinIO's repository is archived.
+
+## 13. Build order
+
+Each step ends with passing tests and something that works.
+
+1. Project setup and tooling
+2. Scanner, processor, in-memory queue, database with PGlite
+3. ffmpeg, Node file system and local storage: `thumbs run` works
+4. `--watch`, `status`, `retry-failed`
+5. BullMQ and Postgres: `scan`, `worker`, `migrate`, crash recovery test
+6. S3 storage
+7. Metrics, health checks, Docker Compose, CI
+8. `prune`
+9. README
+
+If time runs short, drop from the end: `prune` first, then metrics. The README is always written.
+
+## 14. Known limits
+
+Each of these is a deliberate trade-off.
+
+- **A file replaced with one of the same size and modified time is not noticed.** Hashing contents would catch it, but means reading every video on every scan. Comparing `ctime` would too, but it also changes with permissions, so one `chmod -R` would regenerate the whole library.
+- **Each scan walks the whole tree, so new videos wait for the next scan.** File system events would be faster, but missed events still require full scans, leaving two mechanisms instead of one.
+- **A renamed video is processed again, and its old thumbnail waits for `prune`.** Matching new files to missing ones by size and time would add guesswork to save one ffmpeg run.
+- **A process frozen by the operating system cannot be killed.** The stuck limit contains the damage until the drive recovers.
+- **An older thumbnail can replace a newer one** if a worker freezes between the last version check and the upload while another worker handles the new version. Putting the version in the storage key would prevent it, at the cost of predictable names and extra cleanup.
+
+## 15. Left to the builder
+
+Exact class boundaries inside a module, indexes, metric names, log fields, the initial list of permanent ffmpeg messages, and default concurrency (suggested: half the CPU cores, at least 1).
