@@ -150,6 +150,19 @@ describe('ThumbnailGenerator', () => {
     expect(await listTemporaryFolders()).toEqual([])
   })
 
+  it('keeps the error output of a process that takes too long', async () => {
+    const generating = generate(process => {
+      process.writeError('Could not seek to position 5.0\0\n')
+    })
+
+    await starter.waitForStart()
+    await vi.advanceTimersByTimeAsync(120_000)
+    await expect(generating).rejects.toMatchObject({
+      message: 'timed out',
+      errorOutput: 'Could not seek to position 5.0\n',
+    })
+  })
+
   it('stops waiting for a process that survives the kill and counts it as stuck', async () => {
     const onSettled = vi.fn()
     const generating = generate(process => {

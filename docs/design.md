@@ -190,7 +190,7 @@ export default interface JobConsumerInterface {
 | `size`, `modifiedAt`      | The version that was processed                                                                             |
 | `startedAt`, `durationMs` |                                                                                                            |
 | `result`                  | `succeeded`, `failed`, `timed-out`, `superseded`, `interrupted` by a shutdown, or empty if the worker died |
-| `errorOutput`             | Last 4 KB of stderr                                                                                        |
+| `errorOutput`             | Last 4 KB of stderr, also after a timeout. The error message if there is none                              |
 
 IDs are 64-bit, because the upsert in every scan uses up one ID per known video.
 

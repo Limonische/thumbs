@@ -10,8 +10,12 @@ export default class FakeThumbnailProcess implements ThumbnailProcessInterface {
   private readonly completion = Promise.withResolvers<number>()
   private stderr = ''
 
+  public writeError(text: string) {
+    this.stderr += text
+  }
+
   public exit(statusCode: number, stderr = '') {
-    this.stderr = stderr
+    this.writeError(stderr)
     this.completion.resolve(statusCode)
   }
 

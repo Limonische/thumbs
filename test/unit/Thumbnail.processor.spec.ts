@@ -63,12 +63,12 @@ describe('ThumbnailProcessor', () => {
     await connection.close()
   })
 
-  const createProcessor = ({ maxWaitMs = Infinity } = {}) =>
+  const createProcessor = ({ maxWaitMs = Infinity, timeoutMs = 1_000 } = {}) =>
     new ThumbnailProcessor(
       {
         fileSystem,
         source: new SourceFolder(fileSystem, '/videos'),
-        generator: new ThumbnailGenerator(starter.start, stuck, { timeoutMs: 1_000, killGraceMs: 100 }),
+        generator: new ThumbnailGenerator(starter.start, stuck, { timeoutMs, killGraceMs: 100 }),
         storage,
         videos: videoRepository,
         attempts: attemptRepository,
@@ -202,9 +202,25 @@ describe('ThumbnailProcessor', () => {
 
     starter.behaviour = vi.fn()
 
-    await expect(createProcessor().process(job, createContext({ isLastAttempt: true }))).rejects.toThrow('timed out')
+    await expect(
+      createProcessor({ timeoutMs: 20 }).process(job, createContext({ isLastAttempt: true })),
+    ).rejects.toThrow('timed out')
     expect(await listResults()).toEqual([AttemptResult.TIMED_OUT])
     expect(await findVideo()).toMatchObject({ status: VideoStatus.FAILED, lastError: 'timed out' })
+  })
+
+  it.each([
+    { stderr: 'Could not seek to position 5.0', errorOutput: 'Could not seek to position 5.0' },
+    { stderr: '', errorOutput: 'timed out' },
+  ])('records "$errorOutput" when ffmpeg wrote "$stderr" before a timeout', async ({ stderr, errorOutput }) => {
+    const job = await addVideo()
+
+    starter.behaviour = process => {
+      process.writeError(stderr)
+    }
+
+    await expect(createProcessor({ timeoutMs: 20 }).process(job, createContext())).rejects.toThrow('timed out')
+    expect(await connection.database.select().from(attempts)).toMatchObject([{ errorOutput }])
   })
 
   it('counts an unreadable file as a failed attempt', async () => {

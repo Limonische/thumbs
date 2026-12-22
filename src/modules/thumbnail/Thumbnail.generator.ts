@@ -89,7 +89,7 @@ export default class ThumbnailGenerator {
 
     await this.terminate(process, completion)
 
-    throw new GenerationTimeoutException()
+    throw new GenerationTimeoutException(cleanErrorOutput(process.getStderr()))
   }
 
   private async terminate(process: ThumbnailProcessInterface, completion: Promise<number>) {

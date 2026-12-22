@@ -190,7 +190,7 @@ export default class ThumbnailProcessor {
       () =>
         attempts.finish(attempt, {
           result,
-          errorOutput: 'errorOutput' in error ? String(error.errorOutput) : error.message,
+          errorOutput: ('errorOutput' in error && String(error.errorOutput)) || error.message,
           ...(isFinal && { video: { status: VideoStatus.FAILED, error: error.message } }),
         }),
       context.signal,
