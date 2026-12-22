@@ -5,6 +5,9 @@ import { GenericContainer, Wait } from 'testcontainers'
 
 export const startRedis = () => new RedisContainer('redis:8-alpine').start()
 
+export const startRedisWithPassword = (password: string) =>
+  new RedisContainer('redis:8-alpine').withPassword(password).start()
+
 export const startPostgres = () => new PostgreSqlContainer('postgres:17-alpine').start()
 
 export const S3_CREDENTIALS = { AWS_ACCESS_KEY_ID: 'thumbs', AWS_SECRET_ACCESS_KEY: 'thumbs-secret' }

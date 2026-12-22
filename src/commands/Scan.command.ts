@@ -35,7 +35,7 @@ const scanLibrary =
     watchStuckOperations(stuck)
 
     await new SourceFolder(fileSystem, sourceDir).assertReadable()
-    await assertRedisAvailable(redisUrl, logger)
+    await assertRedisAvailable(redisUrl)
 
     const catalog = await openCatalog(config)
     let producer: BullMqProducer | null = null

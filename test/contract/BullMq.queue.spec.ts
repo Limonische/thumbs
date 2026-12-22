@@ -4,6 +4,7 @@ import type { StartedRedisContainer } from '@testcontainers/redis'
 import { Redis } from 'ioredis'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import BullMqConsumer from '#src/modules/queue/BullMq.consumer'
@@ -11,7 +12,7 @@ import BullMqProducer from '#src/modules/queue/BullMq.producer'
 import { assertRedisAvailable } from '#src/modules/queue/Redis.connection'
 import type { ProcessJob } from '#src/modules/queue/types/ProcessJob.type'
 import type { QueueOptions } from '#src/modules/queue/types/QueueOptions.type'
-import { startRedis } from '#test/containers'
+import { startRedis, startRedisWithPassword } from '#test/containers'
 import { describeQueue } from '#test/contract/describeQueue'
 import { silentLogger } from '#test/fakes/silentLogger'
 
@@ -147,7 +148,7 @@ describe('BullMQ', () => {
   })
 
   it('reports an unreachable Redis instead of waiting for it', async () => {
-    const asserting = assertRedisAvailable(UNREACHABLE_URL, silentLogger)
+    const asserting = assertRedisAvailable(UNREACHABLE_URL)
 
     await expect(asserting).rejects.toThrow(UnavailableException)
     await expect(asserting).rejects.toThrow('127.0.0.1:1')
@@ -157,7 +158,43 @@ describe('BullMQ', () => {
     const consumer = createConsumer()
 
     await expect(consumer.ping()).resolves.toBeUndefined()
-    await expect(assertRedisAvailable(container.getConnectionUrl(), silentLogger)).resolves.toBeUndefined()
+    await expect(assertRedisAvailable(container.getConnectionUrl())).resolves.toBeUndefined()
     await consumer.stop(0)
+  })
+})
+
+describe('a Redis that requires a login', () => {
+  const PASSWORD = 'secret'
+
+  let container: StartedRedisContainer
+
+  beforeAll(async () => {
+    container = await startRedisWithPassword(PASSWORD)
+
+    const redis = new Redis(container.getConnectionUrl())
+
+    await redis.acl('SETUSER', 'limited', 'on', `>${PASSWORD}`)
+    redis.disconnect()
+  })
+
+  afterAll(async () => {
+    await container.stop()
+  })
+
+  const createUrl = (login: string) => `redis://${login}${container.getHost()}:${container.getPort()}`
+
+  it('accepts the right password', async () => {
+    await expect(assertRedisAvailable(createUrl(`:${PASSWORD}@`))).resolves.toBeUndefined()
+  })
+
+  it.each([
+    ['no password', ''],
+    ['a wrong password', ':wrong@'],
+    ['a user without permissions', `limited:${PASSWORD}@`],
+  ])('reports %s as a wrong setting', async (_, login) => {
+    const asserting = assertRedisAvailable(createUrl(login))
+
+    await expect(asserting).rejects.toThrow(ConfigurationException)
+    await expect(asserting).rejects.toThrow('REDIS_URL')
   })
 })

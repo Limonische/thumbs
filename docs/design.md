@@ -93,7 +93,7 @@ All commands read the same settings from flags, environment variables or a `.env
 
 `.env.example` lists the rest: concurrency, timeouts, scan interval, shutdown time and metrics port. Timeouts and intervals are limited to 24 days, because Node's timers fire at once when given more.
 
-Commands check what they need at startup. A missing ffmpeg stops the command instead of failing every video, and an unreachable service is reported in one line. `status`, `retry-failed` and `prune` refuse to create a missing embedded database, since that would report zero videos when started from the wrong folder.
+Commands check what they need at startup. A missing ffmpeg stops the command instead of failing every video, and a service that is unreachable or refuses the login is reported in one line. `status`, `retry-failed` and `prune` refuse to create a missing embedded database, since that would report zero videos when started from the wrong folder.
 
 Exit codes: `0` success, `1` finished, but videos failed or folders were unreadable during this command, `2` could not run (bad configuration, unreadable source folder, unreachable service), `130` interrupted. A command that ends with frozen operations kills itself, which shells report as `137`, because `process.exit()` would wait for them forever.
 
