@@ -32,8 +32,9 @@ const createPostgresDatabase = async (databaseUrl: string): Promise<DatabaseConn
 
   const pool = new Pool({ connectionString: databaseUrl, connectionTimeoutMillis: 5_000, keepAlive: true })
 
-  // Without a listener, losing an idle connection crashes the process. The next query reports the problem.
+  // Without these listeners, losing a connection crashes the process. The next query reports the problem.
   pool.on('error', () => undefined)
+  pool.on('connect', client => client.on('error', () => undefined))
 
   const database = drizzle({ client: pool, schema })
 

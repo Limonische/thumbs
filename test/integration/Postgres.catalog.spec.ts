@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from 'node:timers/promises'
+
 import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -5,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import VideoRepository from '#src/modules/catalog/Video.repository'
 import { createDatabase } from '#src/modules/database/createDatabase'
+import { withDatabaseErrors } from '#src/modules/database/utils/toDatabaseError'
 import { startPostgres } from '#test/containers'
 import { describeCatalog } from '#test/contract/describeCatalog'
 import { createTestDatabase } from '#test/fakes/createTestDatabase'
@@ -46,6 +49,25 @@ describe('Postgres', () => {
 
     expect(await videos.countByStatus()).toEqual({ pending: 0, done: 0, failed: 0 })
     await Promise.all([connection.close(), blocker.close()])
+  })
+
+  it('survives losing its connection between two queries of a transaction', async () => {
+    const connection = await createTestDatabase(container.getConnectionUri())
+    const other = await createDatabase({ databaseUrl: container.getConnectionUri() })
+
+    const interruptedTransaction = withDatabaseErrors(() =>
+      connection.database.transaction(async transaction => {
+        const { rows } = (await transaction.execute(sql`select pg_backend_pid() as id`)) as { rows: { id: number }[] }
+
+        await other.database.execute(sql`select pg_terminate_backend(${rows[0]?.id})`)
+        await sleep(200)
+        await transaction.execute(sql`select 1`)
+      }),
+    )
+
+    await expect(interruptedTransaction).rejects.toThrow(UnavailableException)
+    await expect(connection.ping()).resolves.toBeUndefined()
+    await Promise.all([connection.close(), other.close()])
   })
 
   it('reports an unreachable server as an outage', async () => {

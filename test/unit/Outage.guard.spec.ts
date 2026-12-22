@@ -79,4 +79,20 @@ describe('OutageGuard', () => {
     expect(operation).toHaveBeenCalledOnce()
     await expect(createGuard().run(() => Promise.resolve('stored'), AbortSignal.abort())).resolves.toBe('stored')
   })
+
+  it('names the ongoing outage', async () => {
+    const guard = createGuard()
+    const operation = vi.fn<() => Promise<void>>().mockRejectedValueOnce(new UnavailableException('no disk space'))
+
+    await expect(guard.assertAvailable()).resolves.toBeUndefined()
+
+    const running = guard.run(operation, new AbortController().signal)
+
+    await vi.advanceTimersByTimeAsync(0)
+    await expect(guard.assertAvailable()).rejects.toThrow('no disk space')
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    await running
+    await expect(guard.assertAvailable()).resolves.toBeUndefined()
+  })
 })

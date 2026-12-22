@@ -11,7 +11,7 @@ export type OutageGuardOptions = {
 }
 
 export default class OutageGuard {
-  private waitingCount = 0
+  private readonly ongoing = new Set<UnavailableException>()
 
   constructor(
     private readonly options: OutageGuardOptions,
@@ -19,7 +19,13 @@ export default class OutageGuard {
   ) {}
 
   public get isAvailable() {
-    return !this.waitingCount
+    return !this.ongoing.size
+  }
+
+  public async assertAvailable() {
+    await Promise.resolve()
+
+    for (const error of this.ongoing) throw error
   }
 
   public async run<T>(operation: () => Promise<T>, signal: AbortSignal) {
@@ -37,12 +43,12 @@ export default class OutageGuard {
 
     if (this.isAvailable) this.logger.warn({ error: firstError }, 'Waiting for an outage to end')
 
-    this.waitingCount++
+    this.ongoing.add(firstError)
 
     try {
       return await this.retryUntil(deadline, operation, firstError, signal)
     } finally {
-      this.waitingCount--
+      this.ongoing.delete(firstError)
 
       if (this.isAvailable) this.logger.info('No longer waiting for an outage')
     }

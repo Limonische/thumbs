@@ -39,6 +39,7 @@ const createWorkspace = async () => {
     REDIS_URL: `${redis.getConnectionUrl()}/${number}`,
     FFMPEG_PATH: FAKE_FFMPEG_PATH,
     JOB_LOCK_SECONDS: '2',
+    METRICS_PORT: '0',
   }
   const connection = await createDatabase({ databaseUrl: databaseUrl.href })
   const workers: ReturnType<typeof startCli>[] = []
@@ -109,9 +110,17 @@ describe.concurrent('thumbs scan and worker', () => {
 
     expect((await workspace.scan()).stdout).toContain('Found 2 videos: 2 queued, 0 unchanged')
 
-    const { process, completion } = workspace.startWorker()
+    const { process, output, completion } = workspace.startWorker()
 
     await expect.poll(workspace.getStatuses, POLL).toEqual({ 'a.mp4': 'done', 'b.mp4': 'done' })
+
+    const port = /"metricsPort":(\d+)/.exec(output.stderr)?.[1]
+    const [health, metrics] = await Promise.all(
+      ['health/ready', 'metrics'].map(async path => (await fetch(`http://127.0.0.1:${port}/${path}`)).text()),
+    )
+
+    expect(health).toContain('"status":"ready"')
+    expect(metrics).toContain('thumbnails_processed_total{result="succeeded"} 2')
     expect(await workspace.listThumbnails()).toEqual(['a.mp4.jpg', 'b.mp4.jpg'])
     expect((await workspace.run('scan')).stdout).toContain('Found 2 videos: 0 queued, 2 unchanged')
 

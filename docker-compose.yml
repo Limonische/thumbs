@@ -1,0 +1,119 @@
+name: thumbs
+
+x-app: &app
+  image: thumbs
+  build: .
+  environment: &environment
+    SOURCE_DIR: /videos
+    DATABASE_URL: postgres://thumbs:thumbs@postgres/thumbs
+    REDIS_URL: redis://redis
+    STORAGE_DRIVER: s3
+    S3_BUCKET: thumbnails
+    S3_ENDPOINT: http://seaweedfs:8333
+    S3_FORCE_PATH_STYLE: 'true'
+    AWS_ACCESS_KEY_ID: thumbs
+    AWS_SECRET_ACCESS_KEY: thumbs-secret
+  volumes:
+    - ${VIDEOS_DIR:-./samples}:/videos:ro
+
+x-ready: &ready
+  migrate:
+    condition: service_completed_successfully
+  bucket:
+    condition: service_completed_successfully
+  redis:
+    condition: service_healthy
+
+services:
+  redis:
+    image: redis:8-alpine
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      start_interval: 500ms
+      start_period: 30s
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: thumbs
+      POSTGRES_PASSWORD: thumbs
+      POSTGRES_DB: thumbs
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '--username=thumbs', '--host=127.0.0.1']
+      interval: 5s
+      start_interval: 500ms
+      start_period: 30s
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.59
+    command: server -s3 -dir=/data -ip=seaweedfs -ip.bind=0.0.0.0
+    environment:
+      AWS_ACCESS_KEY_ID: thumbs
+      AWS_SECRET_ACCESS_KEY: thumbs-secret
+    ports:
+      - 127.0.0.1:${BROWSER_PORT:-8888}:8888
+    volumes:
+      - seaweedfs:/data
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--output-document=/dev/null', 'http://127.0.0.1:8333/status']
+      interval: 5s
+      start_interval: 500ms
+      start_period: 60s
+
+  bucket:
+    image: chrislusf/seaweedfs:4.59
+    entrypoint: /bin/sh -c
+    command:
+      - |
+        shell() { echo "$$1" | weed shell -master=seaweedfs:9333 -filer=seaweedfs:8888; }
+        shell s3.bucket.list | grep -qw thumbnails || shell "s3.bucket.create -name thumbnails"
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+
+  migrate:
+    <<: *app
+    command: migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  scan:
+    <<: *app
+    command: scan --watch --interval 10
+    depends_on: *ready
+    restart: on-failure
+    healthcheck:
+      test: ['CMD', 'thumbs', 'status']
+      interval: 30s
+      timeout: 10s
+
+  worker:
+    <<: *app
+    command: worker
+    depends_on: *ready
+    restart: on-failure
+    stop_grace_period: 40s
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '--eval',
+          "fetch('http://127.0.0.1:9464/health/ready').then(({ ok }) => process.exit(ok ? 0 : 1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_interval: 1s
+      start_period: 30s
+
+volumes:
+  redis:
+  postgres:
+  seaweedfs:

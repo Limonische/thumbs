@@ -9,6 +9,7 @@ import {
   FILE_SYSTEM_DEADLINE_MS,
   OUTAGE_INITIAL_DELAY_MS,
   OUTAGE_MAX_DELAY_MS,
+  RETRY_BACKOFF_MS,
 } from '#src/common/constants/Durations.constant'
 import ExitCode from '#src/common/constants/ExitCode.enum.constant'
 import { createLogger } from '#src/common/logger/createLogger'
@@ -19,11 +20,14 @@ import { runCommand } from '#src/common/utils/runCommand'
 import { openCatalog } from '#src/modules/catalog/openCatalog'
 import DeadlineFileSystem from '#src/modules/file-system/Deadline.file-system'
 import NodeFileSystem from '#src/modules/file-system/Node.file-system'
+import MetricsObserver from '#src/modules/metrics/Metrics.observer'
+import MetricsServer, { CHECK_DEADLINE_MS } from '#src/modules/metrics/Metrics.server'
 import BullMqConsumer from '#src/modules/queue/BullMq.consumer'
+import BullMqProducer from '#src/modules/queue/BullMq.producer'
+import { MAX_ATTEMPTS } from '#src/modules/queue/constants/Queue.constant'
 import { createStorage } from '#src/modules/storage/createStorage'
 import { createThumbnailProcessor } from '#src/modules/thumbnail/createThumbnailProcessor'
 import { assertFfmpegAvailable } from '#src/modules/thumbnail/Ffmpeg.process'
-import RunSummaryObserver from '#src/modules/thumbnail/RunSummary.observer'
 
 const processJobs =
   (source: string | undefined, flags: ConfigFlags) =>
@@ -36,7 +40,6 @@ const processJobs =
 
     const logger = createLogger(config.logLevel)
     const stuck = new StuckOperationsTracker(config.concurrency)
-    const observer = new RunSummaryObserver()
     const outages = new OutageGuard(
       { maxWaitMs: Infinity, initialDelayMs: OUTAGE_INITIAL_DELAY_MS, maxDelayMs: OUTAGE_MAX_DELAY_MS },
       logger,
@@ -47,6 +50,19 @@ const processJobs =
       { concurrency: config.concurrency, lockDurationMs: config.jobLockMs, stalledIntervalMs: config.jobLockMs },
       logger,
     )
+
+    const producer = new BullMqProducer(redisUrl, { maxAttempts: MAX_ATTEMPTS, backoffMs: RETRY_BACKOFF_MS }, logger)
+    const observer = new MetricsObserver({
+      stuck,
+      countWaiting: () => producer.countWaiting(),
+      deadlineMs: CHECK_DEADLINE_MS,
+    })
+    const metricsServer = new MetricsServer(observer, {
+      redis: () => consumer.ping(),
+      database: () => catalog.connection.ping(),
+      outage: () => outages.assertAvailable(),
+      stuck: () => stuck.assertAvailable(),
+    })
 
     watchStuckOperations(stuck)
 
@@ -66,16 +82,18 @@ const processJobs =
         logger,
       })
 
+      const metricsPort = await metricsServer.start(config.metricsPort)
+
       consumer.start(processJob)
-      logger.info({ sourceDir, concurrency: config.concurrency }, 'Waiting for jobs')
+      logger.info({ sourceDir, concurrency: config.concurrency, metricsPort }, 'Waiting for jobs')
 
       if (!signal.aborted) await once(signal, 'abort')
 
       return ExitCode.SUCCESS
     } finally {
       await consumer.stop(config.shutdownMs)
-      await catalog.connection.close()
-      logger.info({ generated: observer.generated, failed: observer.failed }, 'Stopped')
+      await Promise.all([metricsServer.stop(), producer.close(), catalog.connection.close()])
+      logger.info('Stopped')
     }
   }
 

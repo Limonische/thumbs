@@ -8,6 +8,7 @@ import PermanentException from '#src/common/exceptions/Permanent.exception'
 import type ExclusiveLock from '#src/common/services/Exclusive.lock'
 import type OutageGuard from '#src/common/services/Outage.guard'
 import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
+import { createJobId } from '#src/common/utils/createJobId'
 import { createThumbnailKey } from '#src/common/utils/createThumbnailKey'
 import { toError } from '#src/common/utils/toError'
 import type AttemptRepository from '#src/modules/catalog/Attempt.repository'
@@ -71,7 +72,7 @@ export default class ThumbnailProcessor {
 
     observer.jobFinished(result, { durationMs, isFinal })
     logger[error ? 'warn' : 'info'](
-      { path: job.path, attempt: context.attempt, result, durationMs, error },
+      { path: job.path, jobId: createJobId(job), attempt: context.attempt, result, durationMs, error },
       'Processed a video',
     )
 

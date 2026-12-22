@@ -35,6 +35,7 @@ const settingsSchema = z.object({
   MAX_OUTAGE_SECONDS: z.coerce.number().min(0).default(60),
   SHUTDOWN_SECONDS: z.coerce.number().min(0).default(30),
   JOB_LOCK_SECONDS: z.coerce.number().positive().default(30),
+  METRICS_PORT: z.coerce.number().int().min(0).max(65_535).default(9_464),
   VIDEO_EXTENSIONS: z
     .string()
     .transform(value => value.split(',').map(extension => extension.trim().replace(/^\./, '').toLowerCase()))
@@ -77,6 +78,7 @@ const createConfig = (settings: Settings) => ({
   maxOutageMs: settings.MAX_OUTAGE_SECONDS * 1_000,
   shutdownMs: settings.SHUTDOWN_SECONDS * 1_000,
   jobLockMs: settings.JOB_LOCK_SECONDS * 1_000,
+  metricsPort: settings.METRICS_PORT,
   extensions: settings.VIDEO_EXTENSIONS,
   logLevel: settings.LOG_LEVEL,
 })
