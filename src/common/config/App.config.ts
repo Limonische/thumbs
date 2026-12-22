@@ -111,7 +111,10 @@ export const requireSourceDir = ({ sourceDir }: AppConfig) => {
 }
 
 export const requireDatabaseUrl = ({ databaseUrl }: AppConfig) => {
-  if (!databaseUrl) throw new ConfigurationException('Set DATABASE_URL to a Postgres database')
+  if (!databaseUrl)
+    throw new ConfigurationException(
+      'Set DATABASE_URL to a Postgres database, or use "thumbs run", which works without',
+    )
 
   return databaseUrl
 }

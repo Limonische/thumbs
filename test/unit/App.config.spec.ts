@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { loadConfig, requireSourceDir } from '#src/common/config/App.config'
+import { loadConfig, requireRedisUrl, requireSourceDir } from '#src/common/config/App.config'
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 
 describe('loadConfig', () => {
@@ -94,5 +94,13 @@ describe('loadConfig', () => {
   it('requires a source folder where one is needed', () => {
     expect(requireSourceDir(loadConfig({ SOURCE_DIR: 'videos' }, {}))).toBe(resolve('videos'))
     expect(() => requireSourceDir(loadConfig({}, {}))).toThrow('SOURCE_DIR')
+  })
+
+  it.each([
+    ['DATABASE_URL', {}],
+    ['REDIS_URL', { DATABASE_URL: 'postgres://localhost/thumbs' }],
+  ])('names the command that works without %s', (name, environment) => {
+    expect(() => requireRedisUrl(loadConfig({}, environment))).toThrow(name)
+    expect(() => requireRedisUrl(loadConfig({}, environment))).toThrow('thumbs run')
   })
 })
