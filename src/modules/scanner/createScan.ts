@@ -1,13 +1,14 @@
 import type { Logger } from 'pino'
 
-import type { AppConfig } from '#src/common/config/App.config'
-import { WATCH_SETTLE_MS } from '#src/common/constants/Durations.constant'
+import type { AppConfig } from '#src/common/App.config'
 import type { Catalog } from '#src/modules/catalog/openCatalog'
-import type FileSystemInterface from '#src/modules/file-system/interfaces/FileSystem.interface'
-import type JobProducerInterface from '#src/modules/queue/interfaces/JobProducer.interface'
+import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
+import type JobProducerInterface from '#src/modules/queue/JobProducer.interface'
 import ScanService from '#src/modules/scanner/Scan.service'
 import VideoScanner from '#src/modules/scanner/Video.scanner'
-import type ThumbnailStorageInterface from '#src/modules/storage/interfaces/ThumbnailStorage.interface'
+import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorage.interface'
+
+const WATCH_SETTLE_MS = 10_000
 
 export type ScanFlags = {
   verify: boolean

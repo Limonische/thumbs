@@ -1,11 +1,25 @@
 import { eq, sql } from 'drizzle-orm'
 
+import type AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
 import { attempts, videos } from '#src/modules/catalog/Catalog.schema'
-import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
-import type { AttemptOutcome, StartedAttempt } from '#src/modules/catalog/types/Attempt.type'
-import { matchesJob } from '#src/modules/catalog/utils/matchesJob'
+import { matchesJob } from '#src/modules/catalog/Video.repository'
+import VideoStatus from '#src/modules/catalog/VideoStatus.enum.constant'
 import DatabaseRepository from '#src/modules/database/Database.repository'
-import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
+import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
+
+export type StartedAttempt = {
+  id: number
+  job: ThumbnailJob
+  startedAt: Date
+}
+
+export type AttemptOutcome = {
+  result: AttemptResult
+  errorOutput?: string
+  video?:
+    | { status: VideoStatus.DONE; thumbnailKey: string; thumbnailLocation: string }
+    | { status: VideoStatus.FAILED; error: string }
+}
 
 export default class AttemptRepository extends DatabaseRepository {
   public async start(job: ThumbnailJob): Promise<StartedAttempt | null> {

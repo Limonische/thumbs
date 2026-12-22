@@ -2,24 +2,27 @@ import type { Logger } from 'pino'
 
 import OutageException from '#src/common/exceptions/Outage.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import { abortable } from '#src/common/utils/abortable'
-import { delay } from '#src/common/utils/delay'
-import { settlesWithin } from '#src/common/utils/settlesWithin'
+import { abortable, delay, settlesWithin } from '#src/common/utils/waiting'
 
 export type OutageGuardOptions = {
   maxWaitMs: number
-  initialDelayMs: number
-  maxDelayMs: number
-  interruptGraceMs: number
+  initialDelayMs?: number
+  maxDelayMs?: number
+  interruptGraceMs?: number
 }
 
+const DEFAULT_OPTIONS = { initialDelayMs: 1_000, maxDelayMs: 30_000, interruptGraceMs: 1_000 }
+
 export default class OutageGuard {
+  private readonly options: Required<OutageGuardOptions>
   private readonly ongoing = new Set<UnavailableException>()
 
   constructor(
-    private readonly options: OutageGuardOptions,
+    options: OutageGuardOptions,
     private readonly logger: Logger,
-  ) {}
+  ) {
+    this.options = { ...DEFAULT_OPTIONS, ...options }
+  }
 
   public get isAvailable() {
     return !this.ongoing.size

@@ -1,7 +1,7 @@
 import type { Logger } from 'pino'
 
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
-import { delay } from '#src/common/utils/delay'
+import { delay } from '#src/common/utils/waiting'
 
 export default class WatchService {
   constructor(

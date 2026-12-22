@@ -1,5 +1,5 @@
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
-import type { LockOwner } from '#src/modules/database/types/LockOwner.type'
+import type { LockOwner } from '#src/modules/database/Database.lock'
 
 export default class DatabaseLockedException extends ConfigurationException {
   constructor(lockPath: string, owner?: LockOwner) {

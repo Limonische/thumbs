@@ -1,4 +1,9 @@
-import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
+export type ThumbnailJob = {
+  videoId: number
+  path: string
+  size: number
+  modifiedAt: number
+}
 
 export default interface JobProducerInterface {
   enqueue(jobs: ThumbnailJob[]): Promise<void>

@@ -1,14 +1,26 @@
 import { and, count, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 
+import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
+import type { VideoRecord } from '#src/modules/catalog/Catalog.schema'
 import { attempts, videos } from '#src/modules/catalog/Catalog.schema'
-import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
-import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
-import type { VideoFailure } from '#src/modules/catalog/types/VideoFailure.type'
-import type { VideoFile } from '#src/modules/catalog/types/VideoFile.type'
-import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
-import { matchesJob } from '#src/modules/catalog/utils/matchesJob'
+import VideoStatus from '#src/modules/catalog/VideoStatus.enum.constant'
 import DatabaseRepository from '#src/modules/database/Database.repository'
-import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
+import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
+
+export type VideoFile = {
+  path: string
+  size: number
+  modifiedAt: number
+}
+
+export type VideoFailure = {
+  path: string
+  error: string
+  attempts: number
+}
+
+export const matchesJob = ({ videoId, size, modifiedAt }: ThumbnailJob) =>
+  and(eq(videos.id, videoId), eq(videos.size, size), eq(videos.modifiedAt, modifiedAt))
 
 export type MarkMissingOptions = {
   seenIds: number[]

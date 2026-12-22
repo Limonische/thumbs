@@ -1,7 +1,7 @@
 import FrozenOperationException from '#src/common/exceptions/FrozenOperation.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
-import type ThumbnailStorageInterface from '#src/modules/storage/interfaces/ThumbnailStorage.interface'
+import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorage.interface'
 
 export default class DeadlineStorage implements ThumbnailStorageInterface {
   constructor(

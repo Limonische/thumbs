@@ -1,6 +1,6 @@
 import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
-import type FileSystemInterface from '#src/modules/file-system/interfaces/FileSystem.interface'
-import type { DirectoryEntry } from '#src/modules/file-system/types/DirectoryEntry.type'
+import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
+import type { DirectoryEntry } from '#src/modules/file-system/FileSystem.interface'
 
 export default class DeadlineFileSystem implements FileSystemInterface {
   constructor(

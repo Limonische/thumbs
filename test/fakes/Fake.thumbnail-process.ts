@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 
-import type ThumbnailProcessInterface from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
-import type { StartThumbnailProcess } from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
+import type ThumbnailProcessInterface from '#src/modules/thumbnail/ThumbnailProcess.interface'
+import type { StartThumbnailProcess } from '#src/modules/thumbnail/ThumbnailProcess.interface'
 
 export default class FakeThumbnailProcess implements ThumbnailProcessInterface {
   public isKilled = false

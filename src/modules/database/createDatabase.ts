@@ -3,9 +3,8 @@ import { fileURLToPath } from 'node:url'
 import { sql } from 'drizzle-orm'
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core'
 
-import { CLOSE_DEADLINE_MS } from '#src/common/constants/Durations.constant'
-import { settlesWithin } from '#src/common/utils/settlesWithin'
-import { withDatabaseErrors } from '#src/modules/database/utils/toDatabaseError'
+import { settlesWithin } from '#src/common/utils/waiting'
+import { withDatabaseErrors } from '#src/modules/database/toDatabaseError'
 
 export type Database = PgDatabase<PgQueryResultHKT>
 
@@ -24,6 +23,7 @@ export type DatabaseOptions = {
 
 const CONNECTION_TIMEOUT_MS = 5_000
 const QUERY_TIMEOUT_MS = 60_000
+const CLOSE_DEADLINE_MS = 3_000
 
 const migrationsFolder = fileURLToPath(new URL('./migrations', import.meta.url))
 

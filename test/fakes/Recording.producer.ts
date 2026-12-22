@@ -1,5 +1,5 @@
-import type JobProducerInterface from '#src/modules/queue/interfaces/JobProducer.interface'
-import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
+import type JobProducerInterface from '#src/modules/queue/JobProducer.interface'
+import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
 
 export default class RecordingProducer implements JobProducerInterface {
   public batches: ThumbnailJob[][] = []

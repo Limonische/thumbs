@@ -1,13 +1,18 @@
-import { INTERRUPTED_JOBS_DEADLINE_MS } from '#src/common/constants/Durations.constant'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
 import PermanentException from '#src/common/exceptions/Permanent.exception'
-import { createJobId } from '#src/modules/queue/utils/createJobId'
-import { settlesWithin } from '#src/common/utils/settlesWithin'
-import type JobConsumerInterface from '#src/modules/queue/interfaces/JobConsumer.interface'
-import type JobProducerInterface from '#src/modules/queue/interfaces/JobProducer.interface'
-import type { ProcessJob } from '#src/modules/queue/types/ProcessJob.type'
-import type { QueueOptions } from '#src/modules/queue/types/QueueOptions.type'
-import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
+import { settlesWithin } from '#src/common/utils/waiting'
+import { createJobId } from '#src/modules/queue/createJobId'
+import type JobConsumerInterface from '#src/modules/queue/JobConsumer.interface'
+import type { ProcessJob } from '#src/modules/queue/JobConsumer.interface'
+import type JobProducerInterface from '#src/modules/queue/JobProducer.interface'
+import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
+import { INTERRUPTED_JOBS_DEADLINE_MS } from '#src/modules/queue/Queue.constant'
+
+export type QueueOptions = {
+  concurrency: number
+  maxAttempts: number
+  backoffMs: number
+}
 
 type QueuedJob = {
   id: string

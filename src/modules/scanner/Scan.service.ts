@@ -1,15 +1,20 @@
 import type { Logger } from 'pino'
 
-import { abortable } from '#src/common/utils/abortable'
-import { delay } from '#src/common/utils/delay'
-import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
-import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
+import { abortable, delay } from '#src/common/utils/waiting'
+import type { VideoRecord } from '#src/modules/catalog/Catalog.schema'
 import type VideoRepository from '#src/modules/catalog/Video.repository'
-import type JobProducerInterface from '#src/modules/queue/interfaces/JobProducer.interface'
-import type { ScannedVideo } from '#src/modules/scanner/types/ScannedVideo.type'
-import type { ScanSummary } from '#src/modules/scanner/types/ScanSummary.type'
+import VideoStatus from '#src/modules/catalog/VideoStatus.enum.constant'
+import type JobProducerInterface from '#src/modules/queue/JobProducer.interface'
 import type VideoScanner from '#src/modules/scanner/Video.scanner'
-import type ThumbnailStorageInterface from '#src/modules/storage/interfaces/ThumbnailStorage.interface'
+import type { ScannedVideo } from '#src/modules/scanner/Video.scanner'
+import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorage.interface'
+
+export type ScanSummary = {
+  found: number
+  queued: number
+  missing: number
+  unreadablePaths: string[]
+}
 
 export type ScanServiceDependencies = {
   scanner: VideoScanner

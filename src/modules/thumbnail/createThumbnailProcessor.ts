@@ -1,19 +1,19 @@
 import type { Logger } from 'pino'
 
-import type { AppConfig } from '#src/common/config/App.config'
-import { KILL_GRACE_MS } from '#src/common/constants/Durations.constant'
+import type { AppConfig } from '#src/common/App.config'
 import ExclusiveLock from '#src/common/services/Exclusive.lock'
 import type OutageGuard from '#src/common/services/Outage.guard'
 import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
 import type { Catalog } from '#src/modules/catalog/openCatalog'
-import type FileSystemInterface from '#src/modules/file-system/interfaces/FileSystem.interface'
+import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
 import SourceFolder from '#src/modules/file-system/Source.folder'
-import type ThumbnailStorageInterface from '#src/modules/storage/interfaces/ThumbnailStorage.interface'
-import type ProcessingObserverInterface from '#src/modules/thumbnail/interfaces/ProcessingObserver.interface'
+import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorage.interface'
+import type ProcessingObserverInterface from '#src/modules/thumbnail/ProcessingObserver.interface'
 import ThumbnailGenerator from '#src/modules/thumbnail/Thumbnail.generator'
 import { createFfmpegStarter } from '#src/modules/thumbnail/Thumbnail.process'
 import ThumbnailProcessor from '#src/modules/thumbnail/Thumbnail.processor'
 
+const KILL_GRACE_MS = 5_000
 const MAX_UNFINISHED_ATTEMPTS = 3
 const SEARCH_SHARE_OF_TIMEOUT = 0.25
 

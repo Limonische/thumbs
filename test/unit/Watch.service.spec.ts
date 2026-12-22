@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import SourceUnreadableException from '#src/modules/file-system/exceptions/SourceUnreadable.exception'
+import SourceUnreadableException from '#src/modules/file-system/SourceUnreadable.exception'
 import WatchService from '#src/modules/scanner/Watch.service'
 import { silentLogger } from '#test/fakes/silentLogger'
 

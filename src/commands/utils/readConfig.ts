@@ -1,7 +1,7 @@
 import type { Command } from 'commander'
 
-import type { AppConfig } from '#src/common/config/App.config'
-import { loadConfig } from '#src/common/config/App.config'
+import type { AppConfig } from '#src/common/App.config'
+import { loadConfig } from '#src/common/App.config'
 
 export type ConfigFlags = {
   output?: string

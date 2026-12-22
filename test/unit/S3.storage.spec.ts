@@ -8,8 +8,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import { createS3Client } from '#src/modules/storage/createS3Client'
-import S3Storage from '#src/modules/storage/S3.storage'
+import S3Storage, { createS3Client } from '#src/modules/storage/S3.storage'
 
 const createErrorBody = (code: string) =>
   `<?xml version="1.0"?><Error><Code>${code}</Code><Message>${code}</Message></Error>`

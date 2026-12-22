@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import { toDatabaseError } from '#src/modules/database/utils/toDatabaseError'
+import { toDatabaseError } from '#src/modules/database/toDatabaseError'
 
 const createError = (code: string) => Object.assign(new Error(`error ${code}`), { code })
 const wrap = (cause: Error) => new Error('Failed query: select 1', { cause })

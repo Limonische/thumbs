@@ -2,16 +2,16 @@ import type { Job } from 'bullmq'
 import { UnrecoverableError, WaitingError, Worker } from 'bullmq'
 import type { Logger } from 'pino'
 
-import { CLOSE_DEADLINE_MS, INTERRUPTED_JOBS_DEADLINE_MS } from '#src/common/constants/Durations.constant'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
 import PermanentException from '#src/common/exceptions/Permanent.exception'
-import { settlesWithin } from '#src/common/utils/settlesWithin'
-import { MAX_STALLED_COUNT } from '#src/modules/queue/constants/Queue.constant'
-import type JobConsumerInterface from '#src/modules/queue/interfaces/JobConsumer.interface'
-import RedisConnection from '#src/modules/queue/Redis.connection'
-import type { ProcessJob } from '#src/modules/queue/types/ProcessJob.type'
-import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
-import { createQueueName } from '#src/modules/queue/utils/createQueueName'
+import { settlesWithin } from '#src/common/utils/waiting'
+import type JobConsumerInterface from '#src/modules/queue/JobConsumer.interface'
+import type { ProcessJob } from '#src/modules/queue/JobConsumer.interface'
+import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
+import { CLOSE_DEADLINE_MS, INTERRUPTED_JOBS_DEADLINE_MS } from '#src/modules/queue/Queue.constant'
+import RedisConnection, { createQueueName } from '#src/modules/queue/Redis.connection'
+
+const MAX_STALLED_COUNT = 10
 
 export type BullMqConsumerOptions = {
   libraryId: string

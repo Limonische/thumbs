@@ -3,35 +3,28 @@ import { once } from 'node:events'
 import type { Command } from 'commander'
 import type { Logger } from 'pino'
 
+import ExitCode from '#src/commands/ExitCode.enum.constant'
 import type { ConfigFlags } from '#src/commands/utils/readConfig'
 import { addOutputOption, addProcessingOptions, addSourceArgument, readConfig } from '#src/commands/utils/readConfig'
-import type { AppConfig } from '#src/common/config/App.config'
-import { requireRedisUrl, requireSourceDir } from '#src/common/config/App.config'
-import {
-  FILE_SYSTEM_DEADLINE_MS,
-  INTERRUPT_GRACE_MS,
-  OUTAGE_INITIAL_DELAY_MS,
-  OUTAGE_MAX_DELAY_MS,
-  RETRY_BACKOFF_MS,
-} from '#src/common/constants/Durations.constant'
-import ExitCode from '#src/common/constants/ExitCode.enum.constant'
-import InterruptedException from '#src/common/exceptions/Interrupted.exception'
-import { createLogger } from '#src/common/logger/createLogger'
-import OutageGuard from '#src/common/services/Outage.guard'
-import StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
-import { delay } from '#src/common/utils/delay'
 import type { CommandContext } from '#src/commands/utils/runCommand'
 import { runCommand } from '#src/commands/utils/runCommand'
+import type { AppConfig } from '#src/common/App.config'
+import { requireRedisUrl, requireSourceDir } from '#src/common/App.config'
+import { createLogger } from '#src/common/createLogger'
+import InterruptedException from '#src/common/exceptions/Interrupted.exception'
+import OutageGuard from '#src/common/services/Outage.guard'
+import StuckOperationsTracker, { FILE_SYSTEM_DEADLINE_MS } from '#src/common/services/StuckOperations.tracker'
+import { delay } from '#src/common/utils/waiting'
+import type { Source } from '#src/modules/catalog/Catalog.schema'
 import type { Catalog } from '#src/modules/catalog/openCatalog'
 import { openCatalog } from '#src/modules/catalog/openCatalog'
-import type { Source } from '#src/modules/catalog/types/Source.type'
 import DeadlineFileSystem from '#src/modules/file-system/Deadline.file-system'
 import NodeFileSystem from '#src/modules/file-system/Node.file-system'
 import MetricsObserver from '#src/modules/metrics/Metrics.observer'
 import MetricsServer, { CHECK_DEADLINE_MS } from '#src/modules/metrics/Metrics.server'
 import BullMqConsumer from '#src/modules/queue/BullMq.consumer'
 import BullMqProducer from '#src/modules/queue/BullMq.producer'
-import { MAX_ATTEMPTS } from '#src/modules/queue/constants/Queue.constant'
+import { MAX_ATTEMPTS, RETRY_BACKOFF_MS } from '#src/modules/queue/Queue.constant'
 import { assertRedisAvailable } from '#src/modules/queue/Redis.connection'
 import { createStorage } from '#src/modules/storage/createStorage'
 import { createThumbnailProcessor } from '#src/modules/thumbnail/createThumbnailProcessor'
@@ -66,15 +59,7 @@ const processQueue = async (
   signal: AbortSignal,
 ) => {
   const { libraryId, path: sourceDir } = source
-  const outages = new OutageGuard(
-    {
-      maxWaitMs: Infinity,
-      initialDelayMs: OUTAGE_INITIAL_DELAY_MS,
-      maxDelayMs: OUTAGE_MAX_DELAY_MS,
-      interruptGraceMs: INTERRUPT_GRACE_MS,
-    },
-    logger,
-  )
+  const outages = new OutageGuard({ maxWaitMs: Infinity }, logger)
   const consumer = new BullMqConsumer(
     redisUrl,
     {

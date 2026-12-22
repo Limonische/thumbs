@@ -4,7 +4,8 @@ import { resolve } from 'node:path'
 import { z } from 'zod'
 
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
-import { VIDEO_EXTENSIONS } from '#src/common/constants/VideoExtensions.constant'
+
+const VIDEO_EXTENSIONS = ['mp4', 'mov', 'mkv', 'avi', 'webm', 'm4v', 'mpg', 'mpeg', 'wmv', 'flv', 'ts', 'm2ts', '3gp']
 
 const MAX_CONCURRENCY = 32
 const MAX_TIMER_SECONDS = 2_147_483

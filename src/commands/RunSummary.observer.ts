@@ -1,6 +1,6 @@
-import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
-import type ProcessingObserverInterface from '#src/modules/thumbnail/interfaces/ProcessingObserver.interface'
-import type { JobDetails } from '#src/modules/thumbnail/interfaces/ProcessingObserver.interface'
+import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
+import type ProcessingObserverInterface from '#src/modules/thumbnail/ProcessingObserver.interface'
+import type { JobDetails } from '#src/modules/thumbnail/ProcessingObserver.interface'
 
 export default class RunSummaryObserver implements ProcessingObserverInterface {
   public generated = 0

@@ -1,6 +1,6 @@
+import type { Source } from '#src/modules/catalog/Catalog.schema'
 import { sources } from '#src/modules/catalog/Catalog.schema'
-import SourceMismatchException from '#src/modules/catalog/exceptions/SourceMismatch.exception'
-import type { Source } from '#src/modules/catalog/types/Source.type'
+import SourceMismatchException from '#src/modules/catalog/SourceMismatch.exception'
 import DatabaseRepository from '#src/modules/database/Database.repository'
 
 export default class SourceRepository extends DatabaseRepository {

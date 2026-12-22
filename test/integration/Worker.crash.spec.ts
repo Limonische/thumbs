@@ -7,10 +7,10 @@ import type { StartedRedisContainer } from '@testcontainers/redis'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it as baseIt } from 'vitest'
 
-import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
+import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
+import { attempts, videos } from '#src/modules/catalog/Catalog.schema'
 import type { DatabaseConnection } from '#src/modules/database/createDatabase'
 import { createDatabase } from '#src/modules/database/createDatabase'
-import { attempts, videos } from '#src/modules/catalog/Catalog.schema'
 import { startPostgres, startRedis } from '#test/containers'
 import { FAKE_FFMPEG_PATH, runCli, startCli } from '#test/integration/runCli'
 

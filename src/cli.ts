@@ -1,5 +1,16 @@
 #!/usr/bin/env node
-import { loadEnvironmentFile } from '#src/common/utils/loadEnvironmentFile'
+
+import { loadEnvFile } from 'node:process'
+
+import { hasErrorCode } from '#src/common/utils/errors'
+
+const loadEnvironmentFile = () => {
+  try {
+    loadEnvFile()
+  } catch (error) {
+    if (!hasErrorCode(error, ['ENOENT'])) throw error
+  }
+}
 
 loadEnvironmentFile()
 

@@ -1,20 +1,29 @@
 import { readFile } from 'node:fs/promises'
 
-import type { S3Client } from '@aws-sdk/client-s3'
 import {
   DeleteObjectCommand,
   HeadObjectCommand,
   NoSuchBucket,
   NotFound,
   PutObjectCommand,
+  S3Client,
   S3ServiceException,
 } from '@aws-sdk/client-s3'
 
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import type ThumbnailStorageInterface from '#src/modules/storage/interfaces/ThumbnailStorage.interface'
+import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorage.interface'
 
+const CONNECTION_TIMEOUT_MS = 5_000
+const REQUEST_TIMEOUT_MS = 30_000
+const MAX_ATTEMPTS = 3
 const OUTAGE_STATUSES = [301, 403, 429]
 const OUTAGE_NAMES = ['AuthorizationHeaderMalformed', 'ExpiredToken', 'InvalidToken']
+
+export type S3ConnectionOptions = {
+  endpoint?: string
+  region: string
+  forcePathStyle: boolean
+}
 
 export type S3StorageOptions = {
   bucket: string
@@ -83,3 +92,20 @@ export default class S3Storage implements ThumbnailStorageInterface {
     return httpStatusCode >= 500 || OUTAGE_STATUSES.includes(httpStatusCode) || OUTAGE_NAMES.includes(error.name)
   }
 }
+
+export const createS3Client = (
+  { endpoint, region, forcePathStyle }: S3ConnectionOptions,
+  { requestTimeoutMs = REQUEST_TIMEOUT_MS, maxAttempts = MAX_ATTEMPTS } = {},
+) =>
+  new S3Client({
+    endpoint,
+    region,
+    forcePathStyle,
+    maxAttempts,
+    requestHandler: {
+      connectionTimeout: CONNECTION_TIMEOUT_MS,
+      requestTimeout: requestTimeoutMs,
+      // Without this, the SDK only logs a warning and keeps waiting.
+      throwOnRequestTimeout: true,
+    },
+  })

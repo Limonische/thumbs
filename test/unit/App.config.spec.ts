@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { loadConfig, requireRedisUrl, requireSourceDir } from '#src/common/config/App.config'
+import { loadConfig, requireRedisUrl, requireSourceDir } from '#src/common/App.config'
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 
 describe('loadConfig', () => {

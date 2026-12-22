@@ -4,10 +4,12 @@ import type { Logger } from 'pino'
 
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import { settlesWithin } from '#src/common/utils/settlesWithin'
+import { settlesWithin } from '#src/common/utils/waiting'
 
 const PING_DEADLINE_MS = 5_000
 const REFUSED_LOGIN = /\b(NOAUTH|WRONGPASS|NOPERM)\b/
+
+export const createQueueName = (libraryId: string) => `thumbnails-${libraryId}`
 
 export default class RedisConnection {
   public readonly client: Redis

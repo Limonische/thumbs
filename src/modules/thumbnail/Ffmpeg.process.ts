@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
-import type ThumbnailProcessInterface from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
+import type ThumbnailProcessInterface from '#src/modules/thumbnail/ThumbnailProcess.interface'
 
 const MAX_OUTPUT_LENGTH = 4_096
 

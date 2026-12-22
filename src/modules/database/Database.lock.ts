@@ -3,10 +3,19 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 
-import { hasErrorCode } from '#src/common/utils/hasErrorCode'
-import DatabaseLockedException from '#src/modules/database/exceptions/DatabaseLocked.exception'
-import type { LockOwner } from '#src/modules/database/types/LockOwner.type'
-import { lockOwnerSchema } from '#src/modules/database/types/LockOwner.type'
+import { z } from 'zod'
+
+import { hasErrorCode } from '#src/common/utils/errors'
+import DatabaseLockedException from '#src/modules/database/DatabaseLocked.exception'
+
+export const lockOwnerSchema = z.object({
+  token: z.string(),
+  host: z.string(),
+  processId: z.number().int(),
+  startedAt: z.string(),
+})
+
+export type LockOwner = z.output<typeof lockOwnerSchema>
 
 const OWNER_FILE = 'owner.json'
 const MAX_TRIES = 10

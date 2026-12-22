@@ -1,10 +1,10 @@
 import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from '@prometheus-io/client'
 
 import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
-import { withDeadline } from '#src/common/utils/withDeadline'
-import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
-import type ProcessingObserverInterface from '#src/modules/thumbnail/interfaces/ProcessingObserver.interface'
-import type { JobDetails } from '#src/modules/thumbnail/interfaces/ProcessingObserver.interface'
+import { withDeadline } from '#src/common/utils/waiting'
+import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
+import type ProcessingObserverInterface from '#src/modules/thumbnail/ProcessingObserver.interface'
+import type { JobDetails } from '#src/modules/thumbnail/ProcessingObserver.interface'
 
 const DURATION_BUCKETS = [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120]
 

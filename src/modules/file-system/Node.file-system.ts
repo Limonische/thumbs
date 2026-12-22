@@ -2,10 +2,9 @@ import type { Dirent } from 'node:fs'
 import { opendir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { hasErrorCode } from '#src/common/utils/hasErrorCode'
-import type FileSystemInterface from '#src/modules/file-system/interfaces/FileSystem.interface'
-import type { DirectoryEntry } from '#src/modules/file-system/types/DirectoryEntry.type'
-import type { FileInfo } from '#src/modules/file-system/types/FileInfo.type'
+import { hasErrorCode } from '#src/common/utils/errors'
+import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
+import type { DirectoryEntry, FileInfo } from '#src/modules/file-system/FileSystem.interface'
 
 export default class NodeFileSystem implements FileSystemInterface {
   public async *listDirectory(path: string): AsyncGenerator<DirectoryEntry> {

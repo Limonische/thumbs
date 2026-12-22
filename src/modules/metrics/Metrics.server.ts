@@ -4,9 +4,8 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
-import { hasErrorCode } from '#src/common/utils/hasErrorCode'
-import { toError } from '#src/common/utils/toError'
-import { withDeadline } from '#src/common/utils/withDeadline'
+import { hasErrorCode, toError } from '#src/common/utils/errors'
+import { withDeadline } from '#src/common/utils/waiting'
 import type MetricsObserver from '#src/modules/metrics/Metrics.observer'
 
 export const CHECK_DEADLINE_MS = 2_000

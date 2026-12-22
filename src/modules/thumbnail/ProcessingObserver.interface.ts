@@ -1,4 +1,4 @@
-import type AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
+import type AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
 
 export type JobDetails = {
   durationMs: number

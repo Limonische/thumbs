@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import type { AppConfig } from '#src/common/config/App.config'
+import type { AppConfig } from '#src/common/App.config'
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 import AttemptRepository from '#src/modules/catalog/Attempt.repository'
 import SourceRepository from '#src/modules/catalog/Source.repository'

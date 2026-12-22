@@ -1,10 +1,10 @@
-import ExitCode from '#src/common/constants/ExitCode.enum.constant'
+import ExitCode from '#src/commands/ExitCode.enum.constant'
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
 import OutageException from '#src/common/exceptions/Outage.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
-import SourceUnreadableException from '#src/modules/file-system/exceptions/SourceUnreadable.exception'
+import SourceUnreadableException from '#src/modules/file-system/SourceUnreadable.exception'
 
 const FORCED_EXIT_DELAY_MS = 1_000
 

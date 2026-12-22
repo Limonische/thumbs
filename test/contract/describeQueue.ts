@@ -4,11 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
 import PermanentException from '#src/common/exceptions/Permanent.exception'
-import type JobConsumerInterface from '#src/modules/queue/interfaces/JobConsumer.interface'
-import type JobProducerInterface from '#src/modules/queue/interfaces/JobProducer.interface'
-import type { AttemptContext, ProcessJob } from '#src/modules/queue/types/ProcessJob.type'
-import type { QueueOptions } from '#src/modules/queue/types/QueueOptions.type'
-import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
+import type JobConsumerInterface from '#src/modules/queue/JobConsumer.interface'
+import type { AttemptContext, ProcessJob } from '#src/modules/queue/JobConsumer.interface'
+import type JobProducerInterface from '#src/modules/queue/JobProducer.interface'
+import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
+import type { QueueOptions } from '#src/modules/queue/Memory.queue'
 
 export type QueueUnderTest = {
   producer: JobProducerInterface

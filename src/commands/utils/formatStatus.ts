@@ -1,6 +1,6 @@
 import { formatCount } from '#src/common/utils/formatCount'
-import type VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
-import type { VideoFailure } from '#src/modules/catalog/types/VideoFailure.type'
+import type { VideoFailure } from '#src/modules/catalog/Video.repository'
+import type VideoStatus from '#src/modules/catalog/VideoStatus.enum.constant'
 
 const getWidth = (values: string[]) => Math.max(...values.map(({ length }) => length))
 

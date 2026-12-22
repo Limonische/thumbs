@@ -7,9 +7,9 @@ import { promisify } from 'node:util'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it as baseIt, vi } from 'vitest'
 
-import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
-import { createDatabase } from '#src/modules/database/createDatabase'
+import AttemptResult from '#src/modules/catalog/AttemptResult.enum.constant'
 import { attempts } from '#src/modules/catalog/Catalog.schema'
+import { createDatabase } from '#src/modules/database/createDatabase'
 import { createCorruptVideo, createVideo, getImageSize } from '#test/integration/createSamples'
 import { FAKE_FFMPEG_PATH, runCli, startCli } from '#test/integration/runCli'
 

@@ -2,14 +2,14 @@ import { rename } from 'node:fs/promises'
 
 import type { FfmpegPaths } from '#src/modules/thumbnail/Ffmpeg.process'
 import FfmpegProcess, { KILLED_EXIT_CODE } from '#src/modules/thumbnail/Ffmpeg.process'
-import type ThumbnailProcessInterface from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
-import type { StartThumbnailProcess } from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
 import {
   createDurationParameters,
   createFirstImageParameters,
   createFrameParameters,
-} from '#src/modules/thumbnail/utils/ffmpegParameters'
-import { parseFrameStatistics, scoreFrame } from '#src/modules/thumbnail/utils/scoreFrame'
+} from '#src/modules/thumbnail/ffmpegParameters'
+import { parseFrameStatistics, scoreFrame } from '#src/modules/thumbnail/scoreFrame'
+import type ThumbnailProcessInterface from '#src/modules/thumbnail/ThumbnailProcess.interface'
+import type { StartThumbnailProcess } from '#src/modules/thumbnail/ThumbnailProcess.interface'
 
 const SPOTS = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
 

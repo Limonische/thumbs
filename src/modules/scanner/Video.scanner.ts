@@ -1,10 +1,11 @@
 import { extname, relative } from 'node:path/posix'
 
-import type FileSystemInterface from '#src/modules/file-system/interfaces/FileSystem.interface'
-import type { DirectoryEntry } from '#src/modules/file-system/types/DirectoryEntry.type'
-import type { FileInfo } from '#src/modules/file-system/types/FileInfo.type'
-import SourceUnreadableException from '#src/modules/file-system/exceptions/SourceUnreadable.exception'
-import type { ScannedVideo } from '#src/modules/scanner/types/ScannedVideo.type'
+import type { VideoFile } from '#src/modules/catalog/Video.repository'
+import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
+import type { DirectoryEntry, FileInfo } from '#src/modules/file-system/FileSystem.interface'
+import SourceUnreadableException from '#src/modules/file-system/SourceUnreadable.exception'
+
+export type ScannedVideo = VideoFile & { isSettling: boolean }
 
 const MACOS_COMPANION_PREFIX = '._'
 const REPLACEMENT_CHARACTER = '\uFFFD'

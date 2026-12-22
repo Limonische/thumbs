@@ -1,8 +1,7 @@
 import { basename, dirname } from 'node:path/posix'
 
-import type FileSystemInterface from '#src/modules/file-system/interfaces/FileSystem.interface'
-import type { DirectoryEntry } from '#src/modules/file-system/types/DirectoryEntry.type'
-import type { FileInfo } from '#src/modules/file-system/types/FileInfo.type'
+import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
+import type { DirectoryEntry, FileInfo } from '#src/modules/file-system/FileSystem.interface'
 
 export default class MemoryFileSystem implements FileSystemInterface {
   public readonly listedPaths: string[] = []

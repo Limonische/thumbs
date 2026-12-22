@@ -9,10 +9,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 import PermanentException from '#src/common/exceptions/Permanent.exception'
 import StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
-import GenerationTimeoutException from '#src/modules/thumbnail/exceptions/GenerationTimeout.exception'
 import { assertFfmpegAvailable } from '#src/modules/thumbnail/Ffmpeg.process'
+import GenerationTimeoutException from '#src/modules/thumbnail/GenerationTimeout.exception'
 import ThumbnailGenerator from '#src/modules/thumbnail/Thumbnail.generator'
 import { createFfmpegStarter } from '#src/modules/thumbnail/Thumbnail.process'
+import type { Scene } from '#test/integration/createSamples'
 import {
   createAudio,
   createCorruptVideo,
@@ -25,7 +26,6 @@ import {
   getImageSize,
   getMainColor,
 } from '#test/integration/createSamples'
-import type { Scene } from '#test/integration/createSamples'
 import { FAKE_FFMPEG_PATH } from '#test/integration/runCli'
 
 const PATHS = { ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe' }

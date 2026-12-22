@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { createJobId } from '#src/modules/queue/utils/createJobId'
-import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
+import { createJobId } from '#src/modules/queue/createJobId'
+import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
 
 const job: ThumbnailJob = { videoId: 1, path: 'trips/a.mp4', size: 1, modifiedAt: 1 }
 

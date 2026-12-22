@@ -1,9 +1,9 @@
 import type { Command } from 'commander'
 
+import ExitCode from '#src/commands/ExitCode.enum.constant'
 import { readConfig } from '#src/commands/utils/readConfig'
-import { requireDatabaseUrl } from '#src/common/config/App.config'
-import ExitCode from '#src/common/constants/ExitCode.enum.constant'
 import { runCommand } from '#src/commands/utils/runCommand'
+import { requireDatabaseUrl } from '#src/common/App.config'
 import { createDatabase } from '#src/modules/database/createDatabase'
 
 const migrate = async () => {

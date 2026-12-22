@@ -3,13 +3,22 @@ import { join } from 'node:path/posix'
 import type { Logger } from 'pino'
 
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import { createThumbnailKey } from '#src/common/utils/createThumbnailKey'
-import type { PruneSummary } from '#src/modules/catalog/types/PruneSummary.type'
-import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
+import type { VideoRecord } from '#src/modules/catalog/Catalog.schema'
 import type VideoRepository from '#src/modules/catalog/Video.repository'
-import type FileSystemInterface from '#src/modules/file-system/interfaces/FileSystem.interface'
+import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
 import type SourceFolder from '#src/modules/file-system/Source.folder'
-import type ThumbnailStorageInterface from '#src/modules/storage/interfaces/ThumbnailStorage.interface'
+import { createThumbnailKey } from '#src/modules/storage/createThumbnailKey'
+import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorage.interface'
+
+export type PruneSummary = {
+  removable: string[]
+  storedElsewhere: string[]
+  removed: number
+  failed: number
+  isBlocked: boolean
+  missing: number
+  total: number
+}
 
 const DAY_MS = 24 * 60 * 60 * 1_000
 

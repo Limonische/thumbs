@@ -1,20 +1,20 @@
 import { Queue } from 'bullmq'
 import type { Logger } from 'pino'
 
-import { CLOSE_DEADLINE_MS } from '#src/common/constants/Durations.constant'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import { createJobId } from '#src/modules/queue/utils/createJobId'
-import { createQueueName } from '#src/modules/queue/utils/createQueueName'
-import { settlesWithin } from '#src/common/utils/settlesWithin'
-import type JobProducerInterface from '#src/modules/queue/interfaces/JobProducer.interface'
-import RedisConnection from '#src/modules/queue/Redis.connection'
-import type { QueueOptions } from '#src/modules/queue/types/QueueOptions.type'
-import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
+import { settlesWithin } from '#src/common/utils/waiting'
+import { createJobId } from '#src/modules/queue/createJobId'
+import type JobProducerInterface from '#src/modules/queue/JobProducer.interface'
+import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
+import { CLOSE_DEADLINE_MS } from '#src/modules/queue/Queue.constant'
+import RedisConnection, { createQueueName } from '#src/modules/queue/Redis.connection'
 
 const MAX_RETRIES_PER_REQUEST = 20
 
-export type BullMqProducerOptions = Omit<QueueOptions, 'concurrency'> & {
+export type BullMqProducerOptions = {
   libraryId: string
+  maxAttempts: number
+  backoffMs: number
 }
 
 export default class BullMqProducer implements JobProducerInterface {

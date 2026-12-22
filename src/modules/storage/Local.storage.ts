@@ -3,8 +3,8 @@ import { access, constants, copyFile, mkdir, rename, rm } from 'node:fs/promises
 import { dirname, join } from 'node:path'
 
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import { hasErrorCode } from '#src/common/utils/hasErrorCode'
-import type ThumbnailStorageInterface from '#src/modules/storage/interfaces/ThumbnailStorage.interface'
+import { hasErrorCode } from '#src/common/utils/errors'
+import type ThumbnailStorageInterface from '#src/modules/storage/ThumbnailStorage.interface'
 
 const OUTAGE_CODES = ['ENOSPC', 'EDQUOT', 'EIO', 'EROFS', 'ESTALE', 'ENOTCONN']
 

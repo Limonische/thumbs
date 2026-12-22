@@ -5,18 +5,13 @@ import { join } from 'node:path'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import type StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
-import { settlesWithin } from '#src/common/utils/settlesWithin'
-import GenerationFailedException from '#src/modules/thumbnail/exceptions/GenerationFailed.exception'
-import GenerationTimeoutException from '#src/modules/thumbnail/exceptions/GenerationTimeout.exception'
-import UnusableVideoException from '#src/modules/thumbnail/exceptions/UnusableVideo.exception'
-import type ThumbnailProcessInterface from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
-import type { StartThumbnailProcess } from '#src/modules/thumbnail/interfaces/ThumbnailProcess.interface'
-import {
-  cleanErrorOutput,
-  findDiskError,
-  findPermanentError,
-  getLastLine,
-} from '#src/modules/thumbnail/utils/errorOutput'
+import { settlesWithin } from '#src/common/utils/waiting'
+import { cleanErrorOutput, findDiskError, findPermanentError, getLastLine } from '#src/modules/thumbnail/ffmpegErrors'
+import GenerationFailedException from '#src/modules/thumbnail/GenerationFailed.exception'
+import GenerationTimeoutException from '#src/modules/thumbnail/GenerationTimeout.exception'
+import type ThumbnailProcessInterface from '#src/modules/thumbnail/ThumbnailProcess.interface'
+import type { StartThumbnailProcess } from '#src/modules/thumbnail/ThumbnailProcess.interface'
+import UnusableVideoException from '#src/modules/thumbnail/UnusableVideo.exception'
 
 export type ThumbnailGeneratorOptions = {
   timeoutMs: number

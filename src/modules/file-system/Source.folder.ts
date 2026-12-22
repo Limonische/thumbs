@@ -1,6 +1,6 @@
 import UnavailableException from '#src/common/exceptions/Unavailable.exception'
-import SourceUnreadableException from '#src/modules/file-system/exceptions/SourceUnreadable.exception'
-import type FileSystemInterface from '#src/modules/file-system/interfaces/FileSystem.interface'
+import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
+import SourceUnreadableException from '#src/modules/file-system/SourceUnreadable.exception'
 
 export default class SourceFolder {
   constructor(

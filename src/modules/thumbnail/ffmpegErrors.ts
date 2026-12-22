@@ -1,4 +1,10 @@
-import { DISK_ERRORS, PERMANENT_ERRORS } from '#src/modules/thumbnail/constants/FfmpegErrors.constant'
+const PERMANENT_ERRORS = [
+  'moov atom not found',
+  'does not contain any stream',
+  'Invalid data found when processing input',
+]
+
+const DISK_ERRORS = ['No space left on device', 'Disk quota exceeded', 'Read-only file system']
 
 const MAX_LENGTH = 4_096
 

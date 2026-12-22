@@ -1,5 +1,7 @@
 import type { Command } from 'commander'
 
+import ExitCode from '#src/commands/ExitCode.enum.constant'
+import RunSummaryObserver from '#src/commands/RunSummary.observer'
 import type { ConfigFlags } from '#src/commands/utils/readConfig'
 import {
   addDataOption,
@@ -9,42 +11,33 @@ import {
   addSourceArgument,
   readConfig,
 } from '#src/commands/utils/readConfig'
-import type { AppConfig } from '#src/common/config/App.config'
-import { requireSourceDir } from '#src/common/config/App.config'
-import {
-  FILE_SYSTEM_DEADLINE_MS,
-  INTERRUPT_GRACE_MS,
-  OUTAGE_INITIAL_DELAY_MS,
-  OUTAGE_MAX_DELAY_MS,
-  RETRY_BACKOFF_MS,
-} from '#src/common/constants/Durations.constant'
-import ExitCode from '#src/common/constants/ExitCode.enum.constant'
-import InterruptedException from '#src/common/exceptions/Interrupted.exception'
-import OutageException from '#src/common/exceptions/Outage.exception'
-import { createLogger } from '#src/common/logger/createLogger'
-import OutageGuard from '#src/common/services/Outage.guard'
-import StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
-import { abortable } from '#src/common/utils/abortable'
-import { formatCount } from '#src/common/utils/formatCount'
 import type { CommandContext } from '#src/commands/utils/runCommand'
 import { runCommand } from '#src/commands/utils/runCommand'
+import type { AppConfig } from '#src/common/App.config'
+import { requireSourceDir } from '#src/common/App.config'
+import { createLogger } from '#src/common/createLogger'
+import InterruptedException from '#src/common/exceptions/Interrupted.exception'
+import OutageException from '#src/common/exceptions/Outage.exception'
+import OutageGuard from '#src/common/services/Outage.guard'
+import StuckOperationsTracker, { FILE_SYSTEM_DEADLINE_MS } from '#src/common/services/StuckOperations.tracker'
+import { formatCount } from '#src/common/utils/formatCount'
+import { abortable } from '#src/common/utils/waiting'
 import type { Catalog } from '#src/modules/catalog/openCatalog'
 import { openCatalog } from '#src/modules/catalog/openCatalog'
 import DeadlineFileSystem from '#src/modules/file-system/Deadline.file-system'
-import type FileSystemInterface from '#src/modules/file-system/interfaces/FileSystem.interface'
+import type FileSystemInterface from '#src/modules/file-system/FileSystem.interface'
 import NodeFileSystem from '#src/modules/file-system/Node.file-system'
 import SourceFolder from '#src/modules/file-system/Source.folder'
-import { MAX_ATTEMPTS } from '#src/modules/queue/constants/Queue.constant'
+import type { ProcessJob } from '#src/modules/queue/JobConsumer.interface'
 import MemoryQueue from '#src/modules/queue/Memory.queue'
-import type { ProcessJob } from '#src/modules/queue/types/ProcessJob.type'
+import { MAX_ATTEMPTS, RETRY_BACKOFF_MS } from '#src/modules/queue/Queue.constant'
 import type { ScanFlags } from '#src/modules/scanner/createScan'
 import { createScan } from '#src/modules/scanner/createScan'
-import type { ScanSummary } from '#src/modules/scanner/types/ScanSummary.type'
+import type { ScanSummary } from '#src/modules/scanner/Scan.service'
 import WatchService from '#src/modules/scanner/Watch.service'
 import { createStorage } from '#src/modules/storage/createStorage'
 import { createThumbnailProcessor } from '#src/modules/thumbnail/createThumbnailProcessor'
 import { assertFfmpegAvailable } from '#src/modules/thumbnail/Ffmpeg.process'
-import RunSummaryObserver from '#src/modules/thumbnail/RunSummary.observer'
 
 type RunFlags = ConfigFlags & ScanFlags
 
@@ -84,15 +77,7 @@ const processLibrary = async (
     backoffMs: RETRY_BACKOFF_MS,
   })
   const observer = new RunSummaryObserver()
-  const outages = new OutageGuard(
-    {
-      maxWaitMs: flags.watch ? Infinity : config.maxOutageMs,
-      initialDelayMs: OUTAGE_INITIAL_DELAY_MS,
-      maxDelayMs: OUTAGE_MAX_DELAY_MS,
-      interruptGraceMs: INTERRUPT_GRACE_MS,
-    },
-    logger,
-  )
+  const outages = new OutageGuard({ maxWaitMs: flags.watch ? Infinity : config.maxOutageMs }, logger)
 
   const processor = createThumbnailProcessor({
     config,

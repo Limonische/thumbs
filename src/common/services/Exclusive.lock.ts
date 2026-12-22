@@ -1,4 +1,4 @@
-import { abortable } from '#src/common/utils/abortable'
+import { abortable } from '#src/common/utils/waiting'
 
 export default class ExclusiveLock {
   private activeShared = 0

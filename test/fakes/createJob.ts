@@ -1,5 +1,5 @@
-import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
-import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
+import type { VideoRecord } from '#src/modules/catalog/Catalog.schema'
+import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
 
 export const createJob = ({ id, path, size, modifiedAt }: VideoRecord): ThumbnailJob => ({
   videoId: id,
