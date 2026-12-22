@@ -191,18 +191,118 @@ describe('VideoScanner', () => {
     expect(await collect(createScanner({ settleMs: 0 }))).toMatchObject([{ isSettling: false }])
   })
 
-  it('lists a folder only once the previous one is finished', async () => {
-    fileSystem.addFile('/videos/a/1.mp4')
-    fileSystem.addFile('/videos/a/2.mp4')
-    fileSystem.addFile('/videos/b/3.mp4')
+  describe('when reading several files at once', () => {
+    const PARALLEL_READS = 16
 
-    const videos = createScanner().walk('/videos', { onUnreadable: vi.fn(), signal: new AbortController().signal })
+    const addFiles = (count: number, createPath: (index: number) => string) => {
+      for (let index = 0; index < count; index++) fileSystem.addFile(createPath(index))
+    }
 
-    await videos.next()
-    await videos.next()
-    expect(fileSystem.listedPaths).toEqual(['/videos', '/videos/a'])
+    const holdReads = () => {
+      const releases: (() => void)[] = []
+      const getFileInfo = fileSystem.getFileInfo.bind(fileSystem)
 
-    await videos.next()
-    expect(fileSystem.listedPaths).toEqual(['/videos', '/videos/a', '/videos/b'])
+      vi.spyOn(fileSystem, 'getFileInfo').mockImplementation(async path => {
+        await new Promise<void>(resolve => releases.push(resolve))
+
+        return await getFileInfo(path)
+      })
+
+      return releases
+    }
+
+    const flush = () => new Promise(resolve => setImmediate(resolve))
+
+    it.each([
+      ['one folder', (index: number) => `/videos/${index}.mp4`],
+      ['one folder per video', (index: number) => `/videos/${index}/video.mp4`],
+    ])('reads up to 16 files of %s at the same time', async (_, createPath) => {
+      addFiles(40, createPath)
+
+      const releases = holdReads()
+      const collecting = collect(createScanner())
+      let mostAtOnce = 0
+
+      for (let finished = 0; finished < 40;) {
+        await flush()
+        mostAtOnce = Math.max(mostAtOnce, releases.length)
+        finished += releases.length
+
+        for (const release of releases.splice(0)) release()
+      }
+
+      expect(await collecting).toHaveLength(40)
+      expect(mostAtOnce).toBe(PARALLEL_READS)
+    })
+
+    it('does not read ahead further than that', async () => {
+      addFiles(40, index => `/videos/a/${index}.mp4`)
+      fileSystem.addFile('/videos/b/last.mp4')
+
+      const getFileInfo = vi.spyOn(fileSystem, 'getFileInfo')
+      const videos = createScanner().walk('/videos', { onUnreadable: vi.fn(), signal: new AbortController().signal })
+
+      await videos.next()
+
+      expect(getFileInfo).toHaveBeenCalledTimes(PARALLEL_READS)
+      expect(fileSystem.listedPaths).toEqual(['/videos', '/videos/a'])
+    })
+
+    it('still returns files that were found before their folder failed', async () => {
+      const onUnreadable = vi.fn()
+
+      fileSystem.addFile('/videos/trips/a.mp4')
+      vi.spyOn(fileSystem, 'listDirectory').mockImplementation(async function* (path) {
+        await Promise.resolve()
+
+        if (path === '/videos') {
+          yield { name: 'trips', path: '/videos/trips', kind: 'directory' }
+
+          return
+        }
+
+        yield { name: 'a.mp4', path: '/videos/trips/a.mp4', kind: 'file' }
+        throw new Error('input/output error')
+      })
+
+      expect(await collectPaths(createScanner(), onUnreadable)).toEqual(['trips/a.mp4'])
+      expect(onUnreadable).toHaveBeenCalledExactlyOnceWith('trips', expect.any(Error))
+    })
+
+    it('judges the age of a file when it is read, not when it is used', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+
+      try {
+        fileSystem.addFile('/videos/a.mp4', { modifiedAt: Date.now() - 60_000 })
+        fileSystem.addFile('/videos/copying.mp4', { modifiedAt: Date.now() })
+
+        const videos = createScanner({ settleMs: 10_000 }).walk('/videos', {
+          onUnreadable: vi.fn(),
+          signal: new AbortController().signal,
+        })
+
+        await videos.next()
+        vi.advanceTimersByTime(60_000)
+
+        expect((await videos.next()).value).toMatchObject({ path: 'copying.mp4', isSettling: true })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('stops when interrupted while files are still being read', async () => {
+      const controller = new AbortController()
+
+      addFiles(3, index => `/videos/${index}.mp4`)
+
+      const releases = holdReads()
+      const collecting = collect(createScanner(), vi.fn(), controller.signal)
+
+      await flush()
+      controller.abort(new InterruptedException())
+      for (const release of releases) release()
+
+      await expect(collecting).rejects.toThrow(InterruptedException)
+    })
   })
 })

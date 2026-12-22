@@ -206,7 +206,7 @@ The lock is a folder, because renaming one into place is atomic on every file sy
 ### Scanning
 
 1. Walk the tree one directory at a time. Skip symlinks, which avoids loops, and skip the output folder.
-2. Keep files with a known video extension, compared without case. The list is configurable. Skip names starting with `._`, which macOS writes next to files on some external drives.
+2. Keep files with a known video extension, compared without case. The list is configurable. Skip names starting with `._`, which macOS writes next to files on some external drives. Size and modified time are read for 16 files at a time, also across folders, because on a network drive nearly all the time is spent waiting for answers. More would leave too few of Node's 64 file system threads if a drive freezes.
 3. Record files in batches of 500:
    - new, or size or modified time changed: `pending`, with `lastError` and `unfinishedAttempts` reset
    - missing until now: clear `missingSince`

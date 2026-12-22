@@ -8,6 +8,7 @@ import type { ScannedVideo } from '#src/modules/scanner/types/ScannedVideo.type'
 
 const MACOS_COMPANION_PREFIX = '._'
 const REPLACEMENT_CHARACTER = '\uFFFD'
+const PARALLEL_READS = 16
 
 export type VideoScannerOptions = {
   extensions: string[]
@@ -34,7 +35,29 @@ export default class VideoScanner {
     this.excludedPaths = new Set(options.excludedPaths)
   }
 
-  public async *walk(sourceDir: string, { onUnreadable, signal }: WalkOptions): AsyncGenerator<ScannedVideo> {
+  public async *walk(sourceDir: string, options: WalkOptions): AsyncGenerator<ScannedVideo> {
+    const readings: Promise<ScannedVideo | null>[] = []
+
+    for await (const path of this.listVideos(sourceDir, options)) {
+      readings.push(this.readVideo(path, sourceDir, options))
+
+      if (readings.length < PARALLEL_READS) continue
+
+      const video = await readings.shift()
+
+      if (video) yield video
+    }
+
+    for (const reading of readings) {
+      const video = await reading
+
+      options.signal.throwIfAborted()
+
+      if (video) yield video
+    }
+  }
+
+  private async *listVideos(sourceDir: string, { onUnreadable, signal }: WalkOptions) {
     const folders = [sourceDir]
 
     for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
@@ -48,11 +71,7 @@ export default class VideoScanner {
 
           if (this.isFolderToWalk(entry)) subfolders.push(entry.path)
 
-          if (!this.isVideo(entry)) continue
-
-          const info = await this.readInfo(entry.path, sourceDir, onUnreadable)
-
-          if (info) yield this.createVideo(info, sourceDir)
+          if (this.isVideo(entry)) yield entry.path
         }
       } catch (error) {
         signal.throwIfAborted()
@@ -76,13 +95,13 @@ export default class VideoScanner {
     )
   }
 
-  private async readInfo(path: string, sourceDir: string, onUnreadable: UnreadableHandler) {
+  private async readVideo(path: string, sourceDir: string, { onUnreadable }: WalkOptions) {
     try {
       const info = await this.fileSystem.getFileInfo(path)
 
       if (!info && path.includes(REPLACEMENT_CHARACTER)) throw new Error('The file name is not valid UTF-8')
 
-      return info
+      return info && this.createVideo(info, sourceDir)
     } catch (error) {
       onUnreadable(relative(sourceDir, path), error)
 
