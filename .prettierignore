@@ -2,4 +2,3 @@ pnpm-lock.yaml
 src/modules/database/migrations
 dist
 coverage
-docs/plan.md
