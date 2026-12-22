@@ -19,7 +19,7 @@
   "scripts": {
     "prepare": "husky",
     "dev": "tsx --conditions=development src/cli.ts",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R src/modules/database/migrations dist/modules/database/",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R src/modules/database/migrations dist/modules/database/ && chmod +x dist/cli.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -28,7 +28,8 @@
     "test:contract": "vitest run --project contract",
     "test:integration": "vitest run --project integration",
     "check": "pnpm run \"/^(lint|format:check|typecheck|test)$/\"",
-    "db:generate": "NODE_OPTIONS=--conditions=development drizzle-kit generate"
+    "db:generate": "NODE_OPTIONS=--conditions=development drizzle-kit generate",
+    "thumbs": "node dist/cli.js"
   },
   "lint-staged": {
     "*.{ts,js}": [
@@ -57,8 +58,14 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "commander": "^15.1.0",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1",
-    "pino": "^10.4.0"
+    "pino": "^10.4.0",
+    "pino-pretty": "^13.2.0",
+    "zod": "^4.6.7"
+  },
+  "bin": {
+    "thumbs": "dist/cli.js"
   }
 }

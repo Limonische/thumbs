@@ -180,6 +180,14 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
         expect((await find()).status).toBe(VideoStatus.PENDING)
       })
 
+      it('counts videos by status, including those without any', async () => {
+        await complete(await recordOne())
+        await recordOne({ path: 'b.mp4' })
+        await recordOne({ path: 'c.mp4' })
+
+        expect(await videoRepository.countByStatus()).toEqual({ pending: 2, done: 1, failed: 0 })
+      })
+
       it('fails only the version the job was created for', async () => {
         const outdatedJob = createJob(await recordOne())
         const currentJob = createJob(await recordOne({ size: 101 }))

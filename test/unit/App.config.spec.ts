@@ -1,0 +1,62 @@
+import { availableParallelism } from 'node:os'
+import { resolve } from 'node:path'
+
+import { describe, expect, it } from 'vitest'
+
+import { loadConfig, requireSourceDir } from '#src/common/config/App.config'
+import ConfigurationException from '#src/common/exceptions/Configuration.exception'
+
+describe('loadConfig', () => {
+  it('has defaults for everything but the source folder', () => {
+    expect(loadConfig({}, {})).toMatchObject({
+      sourceDir: undefined,
+      storage: { driver: 'local', outputDir: resolve('thumbnails') },
+      dataDir: resolve('.thumbs'),
+      databaseUrl: undefined,
+      redisUrl: undefined,
+      ffmpegPath: 'ffmpeg',
+      concurrency: Math.min(32, Math.max(1, Math.floor(availableParallelism() / 2))),
+      timeoutMs: 120_000,
+      logLevel: 'info',
+    })
+    expect(loadConfig({}, {}).extensions).toContain('mp4')
+  })
+
+  it('prefers flags over the environment', () => {
+    const config = loadConfig({ OUTPUT_DIR: '/flag' }, { OUTPUT_DIR: '/environment', DATA_DIR: '/data' })
+
+    expect(config).toMatchObject({ storage: { outputDir: '/flag' }, dataDir: '/data' })
+  })
+
+  it('treats empty values as missing', () => {
+    expect(loadConfig({}, { FFMPEG_PATH: '', DATABASE_URL: '' })).toMatchObject({
+      ffmpegPath: 'ffmpeg',
+      databaseUrl: undefined,
+    })
+  })
+
+  it('reads lists and numbers', () => {
+    expect(loadConfig({}, { VIDEO_EXTENSIONS: 'MP4, .mov', CONCURRENCY: '3', TIMEOUT_SECONDS: '5' })).toMatchObject({
+      extensions: ['mp4', 'mov'],
+      concurrency: 3,
+      timeoutMs: 5_000,
+    })
+  })
+
+  it.each([
+    ['CONCURRENCY', '0'],
+    ['CONCURRENCY', '33'],
+    ['CONCURRENCY', 'many'],
+    ['TIMEOUT_SECONDS', '-1'],
+    ['STORAGE_DRIVER', 'ftp'],
+    ['LOG_LEVEL', 'loud'],
+  ])('rejects %s=%s and names the setting', (name, value) => {
+    expect(() => loadConfig({}, { [name]: value })).toThrow(ConfigurationException)
+    expect(() => loadConfig({}, { [name]: value })).toThrow(name)
+  })
+
+  it('requires a source folder where one is needed', () => {
+    expect(requireSourceDir(loadConfig({ SOURCE_DIR: 'videos' }, {}))).toBe(resolve('videos'))
+    expect(() => requireSourceDir(loadConfig({}, {}))).toThrow('SOURCE_DIR')
+  })
+})

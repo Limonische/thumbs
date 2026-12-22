@@ -1,4 +1,4 @@
-import { and, inArray, isNull, lt, sql } from 'drizzle-orm'
+import { and, count, inArray, isNull, lt, sql } from 'drizzle-orm'
 
 import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
 import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
@@ -88,5 +88,19 @@ export default class VideoRepository {
 
   public async fail(job: ThumbnailJob, error: string) {
     await this.database.update(videos).set({ status: VideoStatus.FAILED, lastError: error }).where(matchesJob(job))
+  }
+
+  public async countByStatus(): Promise<Record<VideoStatus, number>> {
+    const counts = await this.database
+      .select({ status: videos.status, count: count() })
+      .from(videos)
+      .groupBy(videos.status)
+
+    return {
+      [VideoStatus.PENDING]: 0,
+      [VideoStatus.DONE]: 0,
+      [VideoStatus.FAILED]: 0,
+      ...Object.fromEntries(counts.map(({ status, count }) => [status, count])),
+    }
   }
 }
