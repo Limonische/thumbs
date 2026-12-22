@@ -1,8 +1,8 @@
 import type { Services } from '#src/commands/utils/createServices'
 import type { OpenDatabase } from '#src/modules/database/openDatabase'
-import type JobProducerInterface from '#src/modules/queue/JobProducer.interface'
-import ScanService from '#src/modules/scanner/Scan.service'
-import VideoScanner from '#src/modules/scanner/Video.scanner'
+import type JobProducerInterface from '#src/modules/queue/JobProducerInterface'
+import ScanService from '#src/modules/scanner/ScanService'
+import VideoScanner from '#src/modules/scanner/VideoScanner'
 
 const WATCH_SETTLE_MS = 10_000
 

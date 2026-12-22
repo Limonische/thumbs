@@ -1,4 +1,4 @@
-import InterruptedException from '#src/common/exceptions/Interrupted.exception'
+import InterruptedException from '#src/common/exceptions/InterruptedException'
 
 export const abortable = async <T>(operation: Promise<T>, signal: AbortSignal) => {
   if (signal.aborted) throw new InterruptedException()

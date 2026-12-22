@@ -1,5 +1,5 @@
-import ConfigurationException from '#src/common/exceptions/Configuration.exception'
-import UnavailableException from '#src/common/exceptions/Unavailable.exception'
+import ConfigurationException from '#src/common/exceptions/ConfigurationException'
+import UnavailableException from '#src/common/exceptions/UnavailableException'
 
 const OUTAGE_CODES =
   /^(ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|EPIPE|08\w{3}|53\w{3}|57P0[1-3]|58030|25006)$/

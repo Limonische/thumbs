@@ -1,14 +1,14 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import type { AppConfig } from '#src/common/App.config'
-import ConfigurationException from '#src/common/exceptions/Configuration.exception'
-import AttemptRepository from '#src/modules/database/Attempt.repository'
+import type { AppConfig } from '#src/common/config'
+import ConfigurationException from '#src/common/exceptions/ConfigurationException'
+import AttemptRepository from '#src/modules/database/AttemptRepository'
 import type { DatabaseConnection } from '#src/modules/database/connectToDatabase'
 import { connectToDatabase } from '#src/modules/database/connectToDatabase'
-import DatabaseLock from '#src/modules/database/Database.lock'
-import SourceRepository from '#src/modules/database/Source.repository'
-import VideoRepository from '#src/modules/database/Video.repository'
+import DatabaseLock from '#src/modules/database/DatabaseLock'
+import SourceRepository from '#src/modules/database/SourceRepository'
+import VideoRepository from '#src/modules/database/VideoRepository'
 
 const assertDatabaseExists = async (dataDir: string) => {
   try {

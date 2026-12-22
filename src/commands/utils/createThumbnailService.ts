@@ -1,11 +1,11 @@
 import type { Services } from '#src/commands/utils/createServices'
 import type { OpenDatabase } from '#src/modules/database/openDatabase'
-import CrashGuard from '#src/modules/resilience/Crash.guard'
-import type OutageGuard from '#src/modules/resilience/Outage.guard'
-import { createBestFrameStarter } from '#src/modules/thumbnail/BestFrame.process'
-import type ProcessingObserverInterface from '#src/modules/thumbnail/ProcessingObserver.interface'
-import ThumbnailGenerator from '#src/modules/thumbnail/Thumbnail.generator'
-import ThumbnailService from '#src/modules/thumbnail/Thumbnail.service'
+import CrashGuard from '#src/modules/resilience/CrashGuard'
+import type OutageGuard from '#src/modules/resilience/OutageGuard'
+import { createBestFrameStarter } from '#src/modules/thumbnail/BestFrameProcess'
+import type ProcessingObserverInterface from '#src/modules/thumbnail/ProcessingObserverInterface'
+import ThumbnailGenerator from '#src/modules/thumbnail/ThumbnailGenerator'
+import ThumbnailService from '#src/modules/thumbnail/ThumbnailService'
 
 const KILL_GRACE_MS = 5_000
 const SEARCH_SHARE_OF_TIMEOUT = 0.25
