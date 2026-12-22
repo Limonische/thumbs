@@ -1,0 +1,282 @@
+import { setTimeout as sleep } from 'node:timers/promises'
+
+import { eq } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+
+import AttemptRepository from '#src/modules/catalog/Attempt.repository'
+import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
+import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
+import SourceMismatchException from '#src/modules/catalog/exceptions/SourceMismatch.exception'
+import SourceRepository from '#src/modules/catalog/Source.repository'
+import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
+import VideoRepository from '#src/modules/catalog/Video.repository'
+import { attempts, videos } from '#src/modules/database/Database.schema'
+import { createJob } from '#test/fakes/createJob'
+import type { TestDatabase } from '#test/fakes/createTestDatabase'
+
+const file = { path: 'a.mp4', size: 100, modifiedAt: 1_000 }
+
+export const describeCatalog = (name: string, createDatabase: () => Promise<TestDatabase>) => {
+  describe(`catalog on ${name}`, () => {
+    let connection: TestDatabase
+    let videoRepository: VideoRepository
+    let attemptRepository: AttemptRepository
+
+    beforeAll(async () => {
+      connection = await createDatabase()
+      videoRepository = new VideoRepository(connection.database)
+      attemptRepository = new AttemptRepository(connection.database)
+    })
+
+    beforeEach(async () => {
+      await connection.clear()
+    })
+
+    afterAll(async () => {
+      await connection.close()
+    })
+
+    const recordOne = async (changes: Partial<typeof file> = {}) => {
+      const [video] = await videoRepository.record([{ ...file, ...changes }])
+
+      if (!video) throw new Error('The video was not recorded')
+
+      return video
+    }
+
+    const find = async (path = file.path) => {
+      const [video] = await connection.database.select().from(videos).where(eq(videos.path, path))
+
+      if (!video) throw new Error(`${path} is not in the catalog`)
+
+      return video
+    }
+
+    const complete = async (video: VideoRecord) => {
+      const attempt = await attemptRepository.start(createJob(video))
+
+      if (!attempt) throw new Error('The attempt did not start')
+
+      await attemptRepository.finish(attempt, {
+        result: AttemptResult.SUCCEEDED,
+        video: { status: VideoStatus.DONE, thumbnailKey: `${video.path}.jpg` },
+      })
+    }
+
+    const startNextScan = async () => {
+      await sleep(5)
+
+      return await videoRepository.currentTime()
+    }
+
+    describe('VideoRepository', () => {
+      it('records new files as pending', async () => {
+        const records = await videoRepository.record([file, { ...file, path: 'b.mp4' }])
+
+        expect(records.map(({ path, status }) => [path, status])).toEqual([
+          ['a.mp4', VideoStatus.PENDING],
+          ['b.mp4', VideoStatus.PENDING],
+        ])
+      })
+
+      it('accepts an empty list', async () => {
+        expect(await videoRepository.record([])).toEqual([])
+        await expect(videoRepository.touch([])).resolves.toBeUndefined()
+        await expect(videoRepository.markPending([])).resolves.toBeUndefined()
+      })
+
+      it('stores sizes above 2 GB exactly', async () => {
+        expect((await recordOne({ size: 5_000_000_000 })).size).toBe(5_000_000_000)
+      })
+
+      it('keeps an unchanged video as it is', async () => {
+        await complete(await recordOne())
+
+        expect(await recordOne()).toMatchObject({ status: VideoStatus.DONE, thumbnailKey: 'a.mp4.jpg' })
+      })
+
+      it.each([
+        ['size', { size: 101 }],
+        ['newer time', { modifiedAt: 2_000 }],
+        ['older time', { modifiedAt: 500 }],
+      ])('resets a video with a different %s', async (_, changes) => {
+        const video = await recordOne()
+
+        await attemptRepository.start(createJob(video))
+        await videoRepository.fail(createJob(video), 'broken')
+
+        expect(await recordOne(changes)).toMatchObject({
+          ...changes,
+          status: VideoStatus.PENDING,
+          lastError: null,
+          unfinishedAttempts: 0,
+        })
+      })
+
+      it('marks videos missing once and keeps the original time', async () => {
+        await videoRepository.record([file, { ...file, path: 'b.mp4' }])
+
+        const seenBefore = await startNextScan()
+
+        await recordOne()
+
+        expect(await videoRepository.markMissing({ seenBefore, unreadablePaths: [] })).toBe(1)
+
+        const { missingSince } = await find('b.mp4')
+
+        expect(missingSince).toBeInstanceOf(Date)
+        expect((await find()).missingSince).toBeNull()
+
+        await sleep(5)
+        expect(await videoRepository.markMissing({ seenBefore, unreadablePaths: [] })).toBe(0)
+        expect((await find('b.mp4')).missingSince).toEqual(missingSince)
+      })
+
+      it('clears the missing mark when a video is seen again', async () => {
+        await videoRepository.record([file, { ...file, path: 'b.mp4' }])
+        await videoRepository.markMissing({ seenBefore: await startNextScan(), unreadablePaths: [] })
+
+        await recordOne()
+        await videoRepository.touch(['b.mp4'])
+
+        expect((await find()).missingSince).toBeNull()
+        expect((await find('b.mp4')).missingSince).toBeNull()
+      })
+
+      it('protects only what is inside an unreadable path', async () => {
+        const paths = ['trips/a.mp4', 'trips-2/a.mp4', '100%_done/a.mp4', '100x-done/a.mp4', 'single.mp4']
+
+        await videoRepository.record(paths.map(path => ({ ...file, path })))
+        await videoRepository.markMissing({
+          seenBefore: await startNextScan(),
+          unreadablePaths: ['trips', '100%_done', 'single.mp4'],
+        })
+
+        const missing = (await connection.database.select().from(videos)).filter(({ missingSince }) => missingSince)
+
+        expect(missing.map(({ path }) => path).sort()).toEqual(['100x-done/a.mp4', 'trips-2/a.mp4'])
+      })
+
+      it('touches a video without changing its version or status', async () => {
+        await complete(await recordOne())
+
+        const before = await find()
+
+        await sleep(5)
+        await videoRepository.touch(['a.mp4'])
+
+        const after = await find()
+
+        expect(after.lastSeenAt.getTime()).toBeGreaterThan(before.lastSeenAt.getTime())
+        expect(after).toEqual({ ...before, lastSeenAt: after.lastSeenAt })
+      })
+
+      it('marks videos pending by ID', async () => {
+        const video = await recordOne()
+
+        await complete(video)
+        await videoRepository.markPending([video.id])
+
+        expect((await find()).status).toBe(VideoStatus.PENDING)
+      })
+
+      it('fails only the version the job was created for', async () => {
+        const outdatedJob = createJob(await recordOne())
+        const currentJob = createJob(await recordOne({ size: 101 }))
+
+        await videoRepository.fail(outdatedJob, 'old')
+        expect((await find()).status).toBe(VideoStatus.PENDING)
+
+        await videoRepository.fail(currentJob, 'new')
+        expect(await find()).toMatchObject({ status: VideoStatus.FAILED, lastError: 'new' })
+      })
+    })
+
+    describe('AttemptRepository', () => {
+      it('counts attempts that started and never finished', async () => {
+        const job = createJob(await recordOne())
+
+        await attemptRepository.start(job)
+        await attemptRepository.start(job)
+
+        expect(await videoRepository.getUnfinishedAttempts(job)).toBe(2)
+      })
+
+      it.each(Object.values(AttemptResult))('resets the count after a result of %s', async result => {
+        const job = createJob(await recordOne())
+
+        await attemptRepository.start(job)
+
+        const attempt = await attemptRepository.start(job)
+
+        if (attempt) await attemptRepository.finish(attempt, { result, errorOutput: 'details' })
+
+        const [, finished] = await connection.database.select().from(attempts).orderBy(attempts.id)
+
+        expect(await videoRepository.getUnfinishedAttempts(job)).toBe(0)
+        expect(finished).toMatchObject({ result, errorOutput: 'details', size: 100, modifiedAt: 1_000 })
+        expect(finished?.durationMs).toBeGreaterThanOrEqual(0)
+      })
+
+      it('applies the outcome to the video', async () => {
+        const video = await recordOne()
+
+        await complete(video)
+        expect(await find()).toMatchObject({ status: VideoStatus.DONE, thumbnailKey: 'a.mp4.jpg', lastError: null })
+      })
+
+      it('does not start or count for an outdated version', async () => {
+        const outdatedJob = createJob(await recordOne())
+
+        await recordOne({ size: 101 })
+
+        expect(await attemptRepository.start(outdatedJob)).toBeNull()
+        expect(await videoRepository.getUnfinishedAttempts(outdatedJob)).toBeNull()
+        expect((await find()).unfinishedAttempts).toBe(0)
+      })
+
+      it('leaves the video pending when its version changed during the attempt', async () => {
+        const attempt = await attemptRepository.start(createJob(await recordOne()))
+
+        await recordOne({ size: 101 })
+
+        if (attempt) {
+          await attemptRepository.finish(attempt, {
+            result: AttemptResult.SUCCEEDED,
+            video: { status: VideoStatus.DONE, thumbnailKey: 'a.mp4.jpg' },
+          })
+        }
+
+        expect((await find()).status).toBe(VideoStatus.PENDING)
+      })
+
+      it('records superseded jobs, and ignores them once the video is removed', async () => {
+        const job = createJob(await recordOne())
+
+        await attemptRepository.recordSuperseded(job)
+        expect(await connection.database.select().from(attempts)).toMatchObject([{ result: AttemptResult.SUPERSEDED }])
+
+        await connection.database.delete(videos)
+        await expect(attemptRepository.recordSuperseded(job)).resolves.toBeUndefined()
+      })
+    })
+
+    describe('SourceRepository', () => {
+      it('binds the database to one source folder', async () => {
+        const sourceRepository = new SourceRepository(connection.database)
+
+        await sourceRepository.bind('/videos', { relocate: false })
+        await expect(sourceRepository.bind('/videos', { relocate: false })).resolves.toBeUndefined()
+        await expect(sourceRepository.bind('/other', { relocate: false })).rejects.toThrow(SourceMismatchException)
+      })
+
+      it('accepts a moved source folder when asked to', async () => {
+        const sourceRepository = new SourceRepository(connection.database)
+
+        await sourceRepository.bind('/videos', { relocate: false })
+        await sourceRepository.bind('/moved', { relocate: true })
+        await expect(sourceRepository.bind('/moved', { relocate: false })).resolves.toBeUndefined()
+      })
+    })
+  })
+}

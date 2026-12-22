@@ -1,0 +1,92 @@
+import { and, inArray, isNull, lt, sql } from 'drizzle-orm'
+
+import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
+import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
+import { matchesJob } from '#src/modules/catalog/utils/matchesJob'
+import type { Database } from '#src/modules/database/createDatabase'
+import { videos } from '#src/modules/database/Database.schema'
+import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
+import type { VideoFile } from '#src/modules/scanner/types/ScannedVideo.type'
+
+export type MarkMissingOptions = {
+  seenBefore: Date
+  unreadablePaths: string[]
+}
+
+export default class VideoRepository {
+  constructor(private readonly database: Database) {}
+
+  public async currentTime() {
+    const { rows } = (await this.database.execute(sql`select extract(epoch from now()) * 1000 as time`)) as {
+      rows: { time: string }[]
+    }
+
+    return new Date(Math.floor(Number(rows[0]?.time)))
+  }
+
+  public async record(files: VideoFile[]): Promise<VideoRecord[]> {
+    if (!files.length) return []
+
+    const isChanged = sql`(${videos.size}, ${videos.modifiedAt}) is distinct from (excluded."size", excluded."modifiedAt")`
+
+    return await this.database
+      .insert(videos)
+      .values(files.map(({ path, size, modifiedAt }) => ({ path, size, modifiedAt })))
+      .onConflictDoUpdate({
+        target: videos.path,
+        set: {
+          size: sql`excluded."size"`,
+          modifiedAt: sql`excluded."modifiedAt"`,
+          status: sql`case when ${isChanged} then ${VideoStatus.PENDING} else ${videos.status} end`,
+          lastError: sql`case when ${isChanged} then null else ${videos.lastError} end`,
+          unfinishedAttempts: sql`case when ${isChanged} then 0 else ${videos.unfinishedAttempts} end`,
+          lastSeenAt: sql`now()`,
+          missingSince: null,
+        },
+      })
+      .returning()
+  }
+
+  public async touch(paths: string[]) {
+    if (!paths.length) return
+
+    await this.database
+      .update(videos)
+      .set({ lastSeenAt: sql`now()`, missingSince: null })
+      .where(inArray(videos.path, paths))
+  }
+
+  public async markMissing({ seenBefore, unreadablePaths }: MarkMissingOptions) {
+    const isProtected = sql`exists (
+      select 1 from unnest(${sql.param(unreadablePaths)}::text[]) as unreadable(path)
+      where ${videos.path} = unreadable.path or starts_with(${videos.path}, unreadable.path || '/')
+    )`
+
+    const marked = await this.database
+      .update(videos)
+      .set({ missingSince: sql`now()` })
+      .where(and(lt(videos.lastSeenAt, seenBefore), isNull(videos.missingSince), sql`not ${isProtected}`))
+      .returning({ id: videos.id })
+
+    return marked.length
+  }
+
+  public async markPending(ids: number[]) {
+    if (!ids.length) return
+
+    await this.database.update(videos).set({ status: VideoStatus.PENDING }).where(inArray(videos.id, ids))
+  }
+
+  public async getUnfinishedAttempts(job: ThumbnailJob) {
+    const [video] = await this.database
+      .select({ unfinishedAttempts: videos.unfinishedAttempts })
+      .from(videos)
+      .where(matchesJob(job))
+
+    return video?.unfinishedAttempts ?? null
+  }
+
+  public async fail(job: ThumbnailJob, error: string) {
+    await this.database.update(videos).set({ status: VideoStatus.FAILED, lastError: error }).where(matchesJob(job))
+  }
+}
