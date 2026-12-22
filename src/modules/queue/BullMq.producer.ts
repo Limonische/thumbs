@@ -6,22 +6,26 @@ import { settlesWithin } from '#src/common/utils/waiting'
 import { createJobId } from '#src/modules/queue/createJobId'
 import type JobProducerInterface from '#src/modules/queue/JobProducer.interface'
 import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
-import { CLOSE_DEADLINE_MS } from '#src/modules/queue/Queue.constant'
+import { CLOSE_DEADLINE_MS, MAX_ATTEMPTS, RETRY_BACKOFF_MS } from '#src/modules/queue/Queue.constant'
 import RedisConnection, { createQueueName } from '#src/modules/queue/Redis.connection'
 
 const MAX_RETRIES_PER_REQUEST = 20
 
 export type BullMqProducerOptions = {
   libraryId: string
-  maxAttempts: number
-  backoffMs: number
+  maxAttempts?: number
+  backoffMs?: number
 }
 
 export default class BullMqProducer implements JobProducerInterface {
   private readonly connection: RedisConnection
   private readonly queue: Queue<ThumbnailJob>
 
-  constructor(redisUrl: string, { libraryId, maxAttempts, backoffMs }: BullMqProducerOptions, logger: Logger) {
+  constructor(
+    redisUrl: string,
+    { libraryId, maxAttempts = MAX_ATTEMPTS, backoffMs = RETRY_BACKOFF_MS }: BullMqProducerOptions,
+    logger: Logger,
+  ) {
     this.connection = new RedisConnection(redisUrl, { maxRetriesPerRequest: MAX_RETRIES_PER_REQUEST }, logger)
     this.queue = new Queue(createQueueName(libraryId), {
       connection: this.connection.client,

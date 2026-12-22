@@ -6,12 +6,12 @@ import type JobConsumerInterface from '#src/modules/queue/JobConsumer.interface'
 import type { ProcessJob } from '#src/modules/queue/JobConsumer.interface'
 import type JobProducerInterface from '#src/modules/queue/JobProducer.interface'
 import type { ThumbnailJob } from '#src/modules/queue/JobProducer.interface'
-import { INTERRUPTED_JOBS_DEADLINE_MS } from '#src/modules/queue/Queue.constant'
+import { INTERRUPTED_JOBS_DEADLINE_MS, MAX_ATTEMPTS, RETRY_BACKOFF_MS } from '#src/modules/queue/Queue.constant'
 
 export type QueueOptions = {
   concurrency: number
-  maxAttempts: number
-  backoffMs: number
+  maxAttempts?: number
+  backoffMs?: number
 }
 
 type QueuedJob = {
@@ -21,6 +21,7 @@ type QueuedJob = {
 }
 
 export default class MemoryQueue implements JobProducerInterface, JobConsumerInterface {
+  private readonly options: Required<QueueOptions>
   private readonly knownIds = new Set<string>()
   private readonly active = new Set<Promise<void>>()
   private readonly retryTimers = new Set<NodeJS.Timeout>()
@@ -31,7 +32,9 @@ export default class MemoryQueue implements JobProducerInterface, JobConsumerInt
   private processJob: ProcessJob | null = null
   private isStopped = false
 
-  constructor(private readonly options: QueueOptions) {}
+  constructor({ concurrency, maxAttempts = MAX_ATTEMPTS, backoffMs = RETRY_BACKOFF_MS }: QueueOptions) {
+    this.options = { concurrency, maxAttempts, backoffMs }
+  }
 
   public async enqueue(jobs: ThumbnailJob[]) {
     for (const job of jobs) {

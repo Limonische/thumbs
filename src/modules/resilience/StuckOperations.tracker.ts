@@ -2,8 +2,6 @@ import UnavailableException from '#src/common/exceptions/Unavailable.exception'
 import { settlesWithin } from '#src/common/utils/waiting'
 import StuckOperationException from '#src/modules/resilience/StuckOperation.exception'
 
-export const FILE_SYSTEM_DEADLINE_MS = 30_000
-
 export default class StuckOperationsTracker {
   private readonly stuck = new Map<Promise<unknown>, string | null>()
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import DeadlineFileSystem from '#src/modules/file-system/Deadline.file-system'
 import type { DirectoryEntry, FileInfo } from '#src/modules/file-system/FileSystem.interface'
+import DeadlineFileSystem from '#src/modules/resilience/Deadline.file-system'
 import StuckOperationsTracker from '#src/modules/resilience/StuckOperations.tracker'
 import MemoryFileSystem from '#test/fakes/Memory.file-system'
 

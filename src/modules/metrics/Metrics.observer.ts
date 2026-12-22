@@ -8,10 +8,12 @@ import type { JobDetails } from '#src/modules/thumbnail/ProcessingObserver.inter
 
 const DURATION_BUCKETS = [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120]
 
+export const CHECK_DEADLINE_MS = 2_000
+
 export type MetricsObserverOptions = {
   stuck: StuckOperationsTracker
   countWaiting: () => Promise<number>
-  deadlineMs: number
+  deadlineMs?: number
 }
 
 export default class MetricsObserver implements ProcessingObserverInterface {
@@ -35,7 +37,7 @@ export default class MetricsObserver implements ProcessingObserverInterface {
     registers: [this.registry],
   })
 
-  constructor({ stuck, countWaiting, deadlineMs }: MetricsObserverOptions) {
+  constructor({ stuck, countWaiting, deadlineMs = CHECK_DEADLINE_MS }: MetricsObserverOptions) {
     const registers = [this.registry]
 
     for (const result of Object.values(AttemptResult)) this.processed.inc({ result }, 0)

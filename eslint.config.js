@@ -5,9 +5,8 @@ import { defineConfig } from 'eslint/config'
 import tseslint from 'typescript-eslint'
 
 const MODULE_LAYERS = [
-  ['resilience'],
   ['file-system', 'queue', 'storage'],
-  ['database'],
+  ['database', 'resilience'],
   ['prune', 'scanner', 'thumbnail'],
   ['metrics'],
 ]

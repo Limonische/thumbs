@@ -7,8 +7,7 @@ import ConfigurationException from '#src/common/exceptions/Configuration.excepti
 import { hasErrorCode, toError } from '#src/common/utils/errors'
 import { withDeadline } from '#src/common/utils/waiting'
 import type MetricsObserver from '#src/modules/metrics/Metrics.observer'
-
-export const CHECK_DEADLINE_MS = 2_000
+import { CHECK_DEADLINE_MS } from '#src/modules/metrics/Metrics.observer'
 
 export type HealthChecks = Record<string, () => Promise<void>>
 

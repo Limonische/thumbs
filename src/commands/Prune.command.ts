@@ -1,21 +1,15 @@
 import type { Command } from 'commander'
 
 import ExitCode from '#src/commands/ExitCode.enum.constant'
+import { createServices } from '#src/commands/utils/createServices'
 import type { ConfigFlags } from '#src/commands/utils/readConfig'
-import { addDataOption, addOutputOption, addSourceArgument, readConfig } from '#src/commands/utils/readConfig'
+import { addDataOption, addOutputOption, addSourceArgument } from '#src/commands/utils/readConfig'
 import type { CommandContext } from '#src/commands/utils/runCommand'
 import { runCommand } from '#src/commands/utils/runCommand'
-import { requireSourceDir } from '#src/common/App.config'
-import { createLogger } from '#src/common/createLogger'
 import { formatCount } from '#src/common/utils/formatCount'
 import { openDatabase } from '#src/modules/database/openDatabase'
-import DeadlineFileSystem from '#src/modules/file-system/Deadline.file-system'
-import NodeFileSystem from '#src/modules/file-system/Node.file-system'
-import SourceFolder from '#src/modules/file-system/Source.folder'
 import type { PruneSummary } from '#src/modules/prune/Prune.service'
 import PruneService from '#src/modules/prune/Prune.service'
-import StuckOperationsTracker, { FILE_SYSTEM_DEADLINE_MS } from '#src/modules/resilience/StuckOperations.tracker'
-import { createStorage } from '#src/modules/storage/createStorage'
 
 type PruneFlags = ConfigFlags & {
   apply: boolean
@@ -62,36 +56,21 @@ const report = (summary: PruneSummary, apply: boolean) => {
   return summary.failed || summary.storedElsewhere.length ? ExitCode.PARTIAL : ExitCode.SUCCESS
 }
 
-const prune =
-  (source: string | undefined, flags: PruneFlags) =>
-  async ({ signal, watchStuckOperations }: CommandContext) => {
-    const config = readConfig(flags, source)
-    const sourceDir = requireSourceDir(config)
-    const stuck = new StuckOperationsTracker(config.concurrency)
-    const fileSystem = new DeadlineFileSystem(new NodeFileSystem(), stuck, FILE_SYSTEM_DEADLINE_MS)
-    const { videos, sources, connection } = await openDatabase(config, { mustExist: true })
+const prune = (source: string | undefined, flags: PruneFlags) => async (context: CommandContext) => {
+  const { config, sourceDir, ...services } = await createServices(source, flags, context)
+  const { videos, sources, connection } = await openDatabase(config, { mustExist: true })
 
-    watchStuckOperations(stuck)
+  try {
+    await sources.find(sourceDir)
 
-    try {
-      await sources.find(sourceDir)
+    const pruneService = new PruneService({ ...services, videos })
+    const { apply, force } = flags
 
-      const pruneService = new PruneService({
-        videos,
-        storage: await createStorage(config, stuck),
-        fileSystem,
-        sourceFolder: new SourceFolder(fileSystem, sourceDir),
-        logger: createLogger(config.logLevel),
-      })
-
-      return report(
-        await pruneService.prune({ sourceDir, apply: flags.apply, force: flags.force, signal }),
-        flags.apply,
-      )
-    } finally {
-      await connection.close()
-    }
+    return report(await pruneService.prune({ sourceDir, apply, force, signal: context.signal }), apply)
+  } finally {
+    await connection.close()
   }
+}
 
 export const registerPruneCommand = (program: Command) => {
   const command = program
