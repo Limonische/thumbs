@@ -5,3 +5,4 @@ export const RETRY_BACKOFF_MS = 5_000
 export const OUTAGE_INITIAL_DELAY_MS = 1_000
 export const OUTAGE_MAX_DELAY_MS = 30_000
 export const RUN_MAX_OUTAGE_MS = 60_000
+export const WATCH_SETTLE_MS = 10_000

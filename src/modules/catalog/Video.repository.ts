@@ -1,10 +1,12 @@
-import { and, count, inArray, isNull, lt, sql } from 'drizzle-orm'
+import { and, count, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 
+import AttemptResult from '#src/modules/catalog/constants/AttemptResult.enum.constant'
 import VideoStatus from '#src/modules/catalog/constants/VideoStatus.enum.constant'
+import type { VideoFailure } from '#src/modules/catalog/types/VideoFailure.type'
 import type { VideoRecord } from '#src/modules/catalog/types/VideoRecord.type'
 import { matchesJob } from '#src/modules/catalog/utils/matchesJob'
 import type { Database } from '#src/modules/database/createDatabase'
-import { videos } from '#src/modules/database/Database.schema'
+import { attempts, videos } from '#src/modules/database/Database.schema'
 import type { ThumbnailJob } from '#src/modules/queue/types/ThumbnailJob.type'
 import type { VideoFile } from '#src/modules/scanner/types/ScannedVideo.type'
 
@@ -102,5 +104,37 @@ export default class VideoRepository {
       [VideoStatus.FAILED]: 0,
       ...Object.fromEntries(counts.map(({ status, count }) => [status, count])),
     }
+  }
+
+  public async retryFailed() {
+    const retried = await this.database
+      .update(videos)
+      .set({ status: VideoStatus.PENDING, lastError: null, unfinishedAttempts: 0 })
+      .where(eq(videos.status, VideoStatus.FAILED))
+      .returning({ id: videos.id })
+
+    return retried.length
+  }
+
+  public async listFailures(limit: number): Promise<VideoFailure[]> {
+    const isCountedAttempt = and(
+      eq(attempts.videoId, videos.id),
+      eq(attempts.size, videos.size),
+      eq(attempts.modifiedAt, videos.modifiedAt),
+      or(isNull(attempts.result), inArray(attempts.result, [AttemptResult.FAILED, AttemptResult.TIMED_OUT])),
+    )
+
+    return await this.database
+      .select({
+        path: videos.path,
+        error: sql<string>`coalesce(${videos.lastError}, '')`,
+        attempts: count(attempts.id),
+      })
+      .from(videos)
+      .leftJoin(attempts, isCountedAttempt)
+      .where(eq(videos.status, VideoStatus.FAILED))
+      .groupBy(videos.id)
+      .orderBy(videos.path)
+      .limit(limit)
   }
 }

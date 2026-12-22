@@ -209,6 +209,52 @@ describe.concurrent('thumbs run', () => {
     await completion
   })
 
+  it('picks up videos added while watching, and stops cleanly', async ({
+    workspace: { folder, videos, thumbnails },
+  }) => {
+    const { process, completion } = startCli(['run', videos, '--watch', '--interval', '0.2', '--settle', '0'], {
+      cwd: folder,
+      env: { FFMPEG_PATH: FAKE_FFMPEG_PATH },
+    })
+
+    await expect.poll(() => listFiles(thumbnails).catch(() => []), { timeout: 15_000 }).toHaveLength(3)
+    await writeFile(join(videos, 'late.mp4'), 'video')
+    await expect.poll(() => listFiles(thumbnails), { timeout: 15_000 }).toContain('late.mp4.jpg')
+
+    process.kill('SIGTERM')
+    expect((await completion).exitCode).toBe(0)
+  })
+
+  it('exits with 2 when watching a missing folder', async ({ workspace: { folder, run } }) => {
+    expect(await run([join(folder, 'missing'), '--watch'])).toMatchObject({ exitCode: 2 })
+  })
+
+  it('shows failures and retries them on request', async ({ workspace: { folder, videos, run } }) => {
+    await createCorruptVideo(join(videos, 'corrupt.mp4'))
+    await run()
+
+    const status = await runCli(['status'], { cwd: folder })
+
+    expect(status).toMatchObject({ exitCode: 0, stderr: '' })
+    expect(status.stdout).toMatch(/^3 done {3}0 pending {3}1 failed\n {2}corrupt\.mp4 {2}.+ {3}1 attempt\n$/)
+
+    expect((await runCli(['retry-failed'], { cwd: folder })).stdout).toContain('1 video will be tried again')
+    expect((await runCli(['status'], { cwd: folder })).stdout).toContain('3 done   1 pending   0 failed')
+
+    const { stdout, exitCode } = await run([videos], { FFMPEG_PATH: FAKE_FFMPEG_PATH })
+
+    expect(stdout).toContain('1 generated, 0 failed, 3 unchanged')
+    expect(exitCode).toBe(0)
+  })
+
+  it('does not create a database just to show its status', async ({ workspace: { folder } }) => {
+    expect(await runCli(['status'], { cwd: folder })).toMatchObject({
+      exitCode: 2,
+      stderr: expect.stringContaining('DATA_DIR') as string,
+    })
+    expect(await readdir(folder)).toEqual(['videos'])
+  })
+
   it('ends even when a file system call is frozen', async ({ workspace: { folder } }) => {
     const pipe = join(folder, 'pipe')
 

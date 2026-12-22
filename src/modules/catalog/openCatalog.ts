@@ -1,12 +1,22 @@
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import type { AppConfig } from '#src/common/config/App.config'
+import ConfigurationException from '#src/common/exceptions/Configuration.exception'
 import AttemptRepository from '#src/modules/catalog/Attempt.repository'
 import SourceRepository from '#src/modules/catalog/Source.repository'
 import VideoRepository from '#src/modules/catalog/Video.repository'
 import type { DatabaseConnection } from '#src/modules/database/createDatabase'
 import { createDatabase } from '#src/modules/database/createDatabase'
 import DatabaseLock from '#src/modules/database/Database.lock'
+
+const assertDatabaseExists = async (dataDir: string) => {
+  try {
+    await access(join(dataDir, 'database'))
+  } catch {
+    throw new ConfigurationException(`There is no database in ${dataDir}. Run "thumbs run" first, or set DATA_DIR`)
+  }
+}
 
 const openEmbeddedDatabase = async (dataDir: string): Promise<DatabaseConnection> => {
   const lock = await DatabaseLock.acquire(dataDir)
@@ -30,7 +40,9 @@ const openEmbeddedDatabase = async (dataDir: string): Promise<DatabaseConnection
   }
 }
 
-export const openCatalog = async ({ databaseUrl, dataDir }: AppConfig) => {
+export const openCatalog = async ({ databaseUrl, dataDir }: AppConfig, { mustExist = false } = {}) => {
+  if (mustExist && !databaseUrl) await assertDatabaseExists(dataDir)
+
   const connection = databaseUrl ? await createDatabase({ databaseUrl }) : await openEmbeddedDatabase(dataDir)
 
   return {

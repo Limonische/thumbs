@@ -1,7 +1,16 @@
 import type { Command } from 'commander'
 
+import type { ConfigFlags } from '#src/commands/utils/readConfig'
+import {
+  addDataOption,
+  addOutputOption,
+  addProcessingOptions,
+  addScanOptions,
+  addSourceArgument,
+  readConfig,
+} from '#src/commands/utils/readConfig'
 import type { AppConfig } from '#src/common/config/App.config'
-import { loadConfig, requireSourceDir } from '#src/common/config/App.config'
+import { requireSourceDir } from '#src/common/config/App.config'
 import {
   FILE_SYSTEM_DEADLINE_MS,
   OUTAGE_INITIAL_DELAY_MS,
@@ -9,6 +18,7 @@ import {
   RETRY_BACKOFF_MS,
   RUN_MAX_OUTAGE_MS,
   SHUTDOWN_DEADLINE_MS,
+  WATCH_SETTLE_MS,
 } from '#src/common/constants/Durations.constant'
 import ExitCode from '#src/common/constants/ExitCode.enum.constant'
 import InterruptedException from '#src/common/exceptions/Interrupted.exception'
@@ -17,6 +27,7 @@ import { createLogger } from '#src/common/logger/createLogger'
 import OutageGuard from '#src/common/services/Outage.guard'
 import StuckOperationsTracker from '#src/common/services/StuckOperations.tracker'
 import { abortable } from '#src/common/utils/abortable'
+import { formatCount } from '#src/common/utils/formatCount'
 import type { CommandContext } from '#src/common/utils/runCommand'
 import { runCommand } from '#src/common/utils/runCommand'
 import type { Catalog } from '#src/modules/catalog/openCatalog'
@@ -28,6 +39,7 @@ import type { ProcessJob } from '#src/modules/queue/types/ProcessJob.type'
 import ScanService from '#src/modules/scanner/Scan.service'
 import type { ScanSummary } from '#src/modules/scanner/types/ScanSummary.type'
 import VideoScanner from '#src/modules/scanner/Video.scanner'
+import WatchService from '#src/modules/scanner/Watch.service'
 import LocalStorage from '#src/modules/storage/Local.storage'
 import { createThumbnailProcessor } from '#src/modules/thumbnail/createThumbnailProcessor'
 import { assertFfmpegAvailable } from '#src/modules/thumbnail/Ffmpeg.process'
@@ -35,23 +47,18 @@ import RunSummaryObserver from '#src/modules/thumbnail/RunSummary.observer'
 
 const MAX_ATTEMPTS = 3
 
-type RunFlags = {
-  output?: string
-  data?: string
-  concurrency?: string
-  timeout?: string
+type RunFlags = ConfigFlags & {
   verify: boolean
   relocate: boolean
+  watch: boolean
 }
 
 type RunOptions = {
   config: AppConfig
   sourceDir: string
-  verify: boolean
+  flags: RunFlags
   catalog: Catalog
 }
-
-const formatCount = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 const printSummary = async (
   { found, queued }: ScanSummary,
@@ -69,7 +76,7 @@ const printSummary = async (
 }
 
 const processLibrary = async (
-  { config, sourceDir, verify, catalog }: RunOptions,
+  { config, sourceDir, flags, catalog }: RunOptions,
   { signal, watchStuckOperations }: CommandContext,
 ) => {
   const logger = createLogger(config.logLevel)
@@ -83,13 +90,17 @@ const processLibrary = async (
   })
   const observer = new RunSummaryObserver()
   const outages = new OutageGuard(
-    { maxWaitMs: RUN_MAX_OUTAGE_MS, initialDelayMs: OUTAGE_INITIAL_DELAY_MS, maxDelayMs: OUTAGE_MAX_DELAY_MS },
+    {
+      maxWaitMs: flags.watch ? Infinity : RUN_MAX_OUTAGE_MS,
+      initialDelayMs: OUTAGE_INITIAL_DELAY_MS,
+      maxDelayMs: OUTAGE_MAX_DELAY_MS,
+    },
     logger,
   )
   const scanner = new VideoScanner(fileSystem, {
     extensions: config.extensions,
     excludedPaths: [config.storage.outputDir, config.dataDir],
-    settleMs: 0,
+    settleMs: config.settleMs ?? (flags.watch ? WATCH_SETTLE_MS : 0),
   })
 
   watchStuckOperations(stuck)
@@ -120,16 +131,25 @@ const processLibrary = async (
     }
   }
 
+  const scanService = new ScanService({ scanner, videos: catalog.videos, producer: queue, storage, logger })
+  const scan = async () => {
+    const summary = await scanService.scan({ sourceDir, verify: flags.verify, signal: stopSignal })
+
+    logger.info(summary, 'Scanned the source folder')
+
+    return summary
+  }
+
   queue.start(processJob)
 
   try {
-    const summary = await new ScanService({
-      scanner,
-      videos: catalog.videos,
-      producer: queue,
-      storage,
-      logger,
-    }).scan({ sourceDir, verify, signal: stopSignal })
+    if (flags.watch) {
+      await new WatchService(scan, { intervalMs: config.intervalMs }, logger).watch(stopSignal)
+
+      return ExitCode.SUCCESS
+    }
+
+    const summary = await scan()
 
     await abortable(queue.waitUntilIdle(), stopSignal)
     await printSummary(summary, observer, catalog)
@@ -143,16 +163,7 @@ const processLibrary = async (
 }
 
 const createTask = (source: string | undefined, flags: RunFlags) => async (context: CommandContext) => {
-  const config = loadConfig(
-    {
-      SOURCE_DIR: source,
-      OUTPUT_DIR: flags.output,
-      DATA_DIR: flags.data,
-      CONCURRENCY: flags.concurrency,
-      TIMEOUT_SECONDS: flags.timeout,
-    },
-    process.env,
-  )
+  const config = readConfig(flags, source)
   const sourceDir = requireSourceDir(config)
 
   await assertFfmpegAvailable(config.ffmpegPath)
@@ -163,23 +174,22 @@ const createTask = (source: string | undefined, flags: RunFlags) => async (conte
     await catalog.connection.migrate()
     await catalog.sources.bind(sourceDir, { relocate: flags.relocate })
 
-    return await processLibrary({ config, sourceDir, verify: flags.verify, catalog }, context)
+    return await processLibrary({ config, sourceDir, flags, catalog }, context)
   } finally {
     await catalog.connection.close()
   }
 }
 
-export const registerRunCommand = (program: Command) =>
-  program
-    .command('run')
-    .description('scan a folder and generate thumbnails in this process')
-    .argument('[source]', 'folder with videos (SOURCE_DIR)')
-    .option('-o, --output <folder>', 'where to put thumbnails (OUTPUT_DIR, default ./thumbnails)')
-    .option('--data <folder>', 'where to keep the embedded database (DATA_DIR, default ./.thumbs)')
-    .option('-c, --concurrency <count>', 'videos to process at once (CONCURRENCY)')
-    .option('--timeout <seconds>', 'time limit per video (TIMEOUT_SECONDS, default 120)')
-    .option('--verify', 'also restore thumbnails missing from storage', false)
-    .option('--relocate', 'accept that the source folder has moved', false)
-    .action(async (source: string | undefined, flags: RunFlags) => {
-      await runCommand(createTask(source, flags))
-    })
+export const registerRunCommand = (program: Command) => {
+  const command = program.command('run').description('scan a folder and generate thumbnails in this process')
+
+  addSourceArgument(command)
+  addOutputOption(command)
+  addDataOption(command)
+  addProcessingOptions(command)
+  addScanOptions(command)
+
+  command.action(async (source: string | undefined, flags: RunFlags) => {
+    await runCommand(createTask(source, flags))
+  })
+}

@@ -188,6 +188,47 @@ export const describeCatalog = (name: string, createDatabase: () => Promise<Test
         expect(await videoRepository.countByStatus()).toEqual({ pending: 2, done: 1, failed: 0 })
       })
 
+      it('marks failed videos for another try', async () => {
+        const failedJob = createJob(await recordOne())
+
+        await complete(await recordOne({ path: 'b.mp4' }))
+        await attemptRepository.start(failedJob)
+        await videoRepository.fail(failedJob, 'broken')
+
+        expect(await videoRepository.retryFailed()).toBe(1)
+        expect(await find()).toMatchObject({ status: VideoStatus.PENDING, lastError: null, unfinishedAttempts: 0 })
+        expect((await find('b.mp4')).status).toBe(VideoStatus.DONE)
+      })
+
+      it('lists failures with the number of attempts for the current version', async () => {
+        const failOnce = async (video: VideoRecord, result: AttemptResult) => {
+          const attempt = await attemptRepository.start(createJob(video))
+
+          if (attempt) await attemptRepository.finish(attempt, { result })
+        }
+
+        await failOnce(await recordOne(), AttemptResult.FAILED)
+
+        const changed = await recordOne({ size: 101 })
+
+        await failOnce(changed, AttemptResult.INTERRUPTED)
+        await failOnce(changed, AttemptResult.TIMED_OUT)
+        await failOnce(changed, AttemptResult.TIMED_OUT)
+        await attemptRepository.start(createJob(changed))
+        await videoRepository.fail(createJob(changed), 'timed out')
+
+        const other = await recordOne({ path: 'b.mp4' })
+
+        await videoRepository.fail(createJob(other), 'broken')
+        await recordOne({ path: 'c.mp4' })
+
+        expect(await videoRepository.listFailures(10)).toEqual([
+          { path: 'a.mp4', error: 'timed out', attempts: 3 },
+          { path: 'b.mp4', error: 'broken', attempts: 0 },
+        ])
+        expect(await videoRepository.listFailures(1)).toHaveLength(1)
+      })
+
       it('fails only the version the job was created for', async () => {
         const outdatedJob = createJob(await recordOne())
         const currentJob = createJob(await recordOne({ size: 101 }))

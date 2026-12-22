@@ -22,6 +22,8 @@ const settingsSchema = z.object({
   FFMPEG_PATH: z.string().default('ffmpeg'),
   CONCURRENCY: z.coerce.number().int().min(1).max(MAX_CONCURRENCY).default(defaultConcurrency),
   TIMEOUT_SECONDS: z.coerce.number().positive().default(120),
+  INTERVAL_SECONDS: z.coerce.number().positive().default(60),
+  SETTLE_SECONDS: z.coerce.number().min(0).optional(),
   VIDEO_EXTENSIONS: z
     .string()
     .transform(value => value.split(',').map(extension => extension.trim().replace(/^\./, '').toLowerCase()))
@@ -42,6 +44,8 @@ const createConfig = (settings: z.output<typeof settingsSchema>) => ({
   ffmpegPath: settings.FFMPEG_PATH,
   concurrency: settings.CONCURRENCY,
   timeoutMs: settings.TIMEOUT_SECONDS * 1_000,
+  intervalMs: settings.INTERVAL_SECONDS * 1_000,
+  settleMs: settings.SETTLE_SECONDS === undefined ? undefined : settings.SETTLE_SECONDS * 1_000,
   extensions: settings.VIDEO_EXTENSIONS,
   logLevel: settings.LOG_LEVEL,
 })
