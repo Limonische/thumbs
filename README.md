@@ -1,6 +1,6 @@
 # thumbs
 
-Scans a folder for videos and generates a thumbnail for each one.
+Scans a folder for videos and generates thumbnails for each one, in several sizes.
 
 - **On one machine:** `thumbs run` needs only Node and ffmpeg.
 - **On many machines:** `thumbs scan` queues videos in Redis, and any number of `thumbs worker` processes share the work.
@@ -21,7 +21,7 @@ thumbs run samples
 thumbs status
 ```
 
-The images are in `thumbnails/`. Two of the samples fail on purpose: one is corrupt, and one has no picture.
+The images are in `thumbnails/`, one per width: `landscape.mp4.320.jpg`, `landscape.mp4.640.jpg` and `landscape.mp4.1280.jpg`. Choose others with `--widths 480,960`. Two of the samples fail on purpose: one is corrupt, and one has no picture.
 
 ## How it works
 
@@ -60,7 +60,7 @@ src/
 
   features/         what the app does
     scan/           find videos and queue them
-    thumbnail/      make one thumbnail with ffmpeg
+    thumbnail/      make the thumbnails of a video with ffmpeg
     prune/          clean up after deleted videos
 
   infrastructure/   what the app talks to
@@ -99,7 +99,7 @@ src/
 
 | Change                   | Where                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------- |
-| Image size               | `SCALE` in `ffmpegParameters.ts`                                                                  |
+| Image sizes              | The `THUMBNAIL_WIDTHS` setting, or its default in `config.ts`                                     |
 | Image format             | `imageFormat.ts`                                                                                  |
 | Which frame is chosen    | `SPOTS` in `BestFrameProcess.ts` for where to look, `scoreFrame.ts` for what counts as good       |
 | Which videos are skipped | `VideoScanner.ts`: `isVideo` knows the name, `readVideo` also the size and date                   |
@@ -109,7 +109,7 @@ src/
 | Another queue            | Implement `JobProducerInterface` and `JobConsumerInterface`, then use them in `scan` and `worker` |
 | A column in the database | `schema.ts`, then `pnpm db:generate`                                                              |
 
-Finished videos keep their thumbnail after such a change. To create all of them again, delete `thumbnails/` and run `thumbs run <folder> --verify`.
+The next scan adds a new width to finished videos. After any other change, they keep their thumbnails. To create all of them again, delete `thumbnails/` and run `thumbs run <folder> --verify`.
 
 ## Demo with several workers
 

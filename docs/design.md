@@ -11,7 +11,7 @@ What was decided and why, and what happens when things go wrong. The [README](..
 - Running it again is cheap and safe.
 - "What failed, and why?" can be answered afterwards.
 
-Left out on purpose: an API or web page, several sizes per video, Kubernetes manifests.
+Left out on purpose: an API or web page, Kubernetes manifests.
 
 ## Main decisions
 
@@ -30,7 +30,7 @@ One database and one output location serve one source folder. Otherwise, scannin
 The brief allows changing its interfaces:
 
 - **`FileSystemInterface`** is asynchronous, because a synchronous call to a slow drive blocks the whole process. It lists one folder at a time, so the scanner controls memory use. `openFile` became `getFileInfo`, since it opens nothing. It adds `modifiedAt` and returns `null` when the file is gone.
-- **`ThumbnailProcessInterface`** is unchanged. Behind it, `BestFrameProcess` runs `ffprobe` and several `ffmpeg` processes, so a timeout or a kill covers all of them.
+- **`ThumbnailProcessInterface`** is unchanged, but `startThumbnailProcess` takes a list of images with their widths instead of one output path. Behind it, `BestFrameProcess` runs `ffprobe` and several `ffmpeg` processes, so a timeout or a kill covers all of them.
 - **`ThumbnailStorageInterface`** gained `location`, which is saved with each video, so `prune` knows where to look. `store` publishes a complete image or nothing.
 - **The queue** is split into `JobProducerInterface` and `JobConsumerInterface`, because a scanner only adds jobs and a worker only takes them.
 
@@ -41,26 +41,35 @@ Storage and queue each have one test suite in `test/contract/` that every implem
 1. List one folder at a time. Links are skipped, which avoids loops, and so is the output folder.
 2. Read size and modified time for 16 files at a time, because on a network drive nearly all the time is spent waiting for answers. More would leave too few of Node's 64 file system threads if a drive freezes.
 3. Record videos in batches of 500. New and changed ones become `pending`. Unchanged ones are only read: updating a timestamp wrote 66 MB per scan of 100,000 videos, and made the embedded database grow each time.
-4. Queue every `pending` video. If more than 10,000 jobs are waiting, pause, which protects Redis memory.
+4. Queue every `pending` video, and every finished one that lacks a requested width. If more than 10,000 jobs are waiting, pause, which protects Redis memory.
 5. After a complete scan, set `missingSince` on videos that were not seen.
 
 An unreadable subfolder is logged and skipped, and nothing in it is marked missing. An unreadable source folder stops the scan.
 
 `--watch` repeats the scan after a pause. Files changed in the last 10 seconds wait for a later scan, since they may still be copying. `--verify` also restores thumbnails that are missing from storage.
 
-The job ID is a hash of path, size and modified time, so overlapping scans cannot queue the same version twice.
+The job ID is a hash of path, size, modified time and widths, so overlapping scans cannot queue the same version twice.
 
 ## Processing a video
 
 1. Start an attempt in the database, before the first access to the file, so that a crash while reading it counts too.
 2. Stop if the file is gone or has changed since it was queued. The next scan handles the new version.
-3. Let ffmpeg write into a temporary folder. Success needs exit code 0 **and** an image that is not empty.
+3. Let ffmpeg write into a temporary folder. Success needs exit code 0 **and** an image in every width that is not empty.
 4. Check the file again, so that a thumbnail of an older version is not stored.
-5. Store the image, then mark the video `done`.
+5. Store the images, then mark the video `done`.
 
-A job can run twice, for example after a crash between storing and marking. That is safe, because it writes the same image to the same place.
+A job can run twice, for example after a crash between storing and marking. That is safe, because it writes the same images to the same places.
 
-The storage key mirrors the source folder and keeps the extension: `trips/a.mp4` becomes `trips/a.mp4.jpg`, which cannot collide with `trips/a.mov`.
+The storage key mirrors the source folder, keeps the extension and adds the width: `trips/a.mp4` becomes `trips/a.mp4.640.jpg`, which cannot collide with `trips/a.mov`.
+
+### Several sizes
+
+One job creates all widths of a video, because reading the video is the expensive part. For a frame of a 4K video, three widths took 164 ms in one ffmpeg run, one width alone took 159 ms, and three separate runs took 482 ms. It also means that every size shows the same frame.
+
+- **The job carries the widths.** Otherwise, workers with different settings would create different sizes.
+- **`thumbnailWidths`** holds what the last run created. The scan compares it with the setting, without asking the storage.
+- **`thumbnailKeys`** holds every file that was ever stored for the video, so `prune` also removes widths that are no longer used.
+- **The key contains the width, not a name like "medium".** Changing a size then creates a new file, instead of leaving old images under a name that promises the new size.
 
 ### Choosing a frame
 
@@ -79,7 +88,7 @@ The weights were tuned by eye on 108 frames of real episodes.
 
 At each spot, the next key frame is used. Key frames are complete images, while every other frame only stores changes, so ffmpeg would have to decode everything since the last key frame. For a 4K video, that is 1.5 seconds of CPU time instead of 46. Short clips often have a single key frame. Once no key frame follows a spot, that spot and the later ones are decoded exactly.
 
-The search ends after a quarter of the time limit and uses the best frame so far. If it finds nothing, for example because a file is cut off, ffmpeg picks a representative frame from the start.
+The search ends after a quarter of the time limit and uses the best frame so far. If it finds nothing, for example because a file is cut off, ffmpeg picks a representative frame from the first 100. It compares every 4th of them at the largest width, so that all sizes agree and little memory is needed.
 
 ## When things go wrong
 
@@ -117,7 +126,7 @@ The search ends after a quarter of the time limit and uses the best frame so far
 2. A thumbnail becomes removable after 7 days.
 3. `thumbs prune` only lists what it would remove. `--apply` removes it.
 4. If more than 10 videos and more than 10% of all are missing, nothing is removed without `--force`. An empty source folder always stops the command.
-5. Each file is checked once more just before its thumbnail is removed.
+5. Each file is checked once more just before its thumbnails are removed.
 6. A thumbnail in another storage than the current one is kept, and the command names that storage.
 
 ## The embedded database
@@ -135,7 +144,9 @@ PGlite allows one process at a time, so commands take a lock. It is a folder, be
 
 - The frame is chosen by light, contrast, colour and detail. Nothing recognises faces, or what a scene is about.
 - A file replaced by one with the same size and modified time is not noticed. Reading every video on every scan would be the alternative.
-- A renamed video is processed again, and its old thumbnail stays until `prune`.
+- A renamed video is processed again, and its old thumbnails stay until `prune`.
+- Removing a width from the setting keeps its files until `prune` removes the video. They are not updated when the video changes.
+- A video smaller than a requested width is enlarged.
 - A deleted video that was never processed stays `pending` until `prune`.
 - A video whose name is not valid UTF-8 is skipped with a warning.
 - Changing the output location does not move existing thumbnails. `--verify` creates them again in the new one.
@@ -150,6 +161,5 @@ PGlite allows one process at a time, so commands take a lock. It is a folder, be
 ## Next steps
 
 - **Better frames:** a face detection or aesthetics model could replace `scoreFrame`.
-- **Several sizes per video:** add the size to the job and the storage key, and let ffmpeg write all of them in one run.
 - **An API or a web page:** `VideoRepository.ts` already answers what exists and what failed.
 - **Kubernetes:** the image, health checks and shutdown are ready. Scale workers on `thumbnails_waiting`.
