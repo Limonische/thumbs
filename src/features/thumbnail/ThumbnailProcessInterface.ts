@@ -4,4 +4,9 @@ export default interface ThumbnailProcessInterface {
   getStderr(): string
 }
 
-export type StartThumbnailProcess = (videoPath: string, outputPath: string) => ThumbnailProcessInterface
+export type ThumbnailImage = {
+  width: number
+  path: string
+}
+
+export type StartThumbnailProcess = (videoPath: string, images: ThumbnailImage[]) => ThumbnailProcessInterface

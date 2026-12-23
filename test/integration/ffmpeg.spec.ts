@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -23,6 +23,7 @@ import {
   createVideoWithoutDuration,
   createVideoWithScenes,
   createVideoWithWrongDuration,
+  getDifference,
   getImageSize,
   getMainColor,
 } from '#test/integration/createSamples'
@@ -30,6 +31,8 @@ import { FAKE_FFMPEG_PATH } from '#test/integration/runCli'
 
 const PATHS = { ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe' }
 const MAX_SEARCH_MS = 30_000
+const WIDTHS = [320, 640, 1_280]
+const MAX_SCALING_DIFFERENCE = 2
 
 const setKeyFrameInterval = (frames: number) => ['-g', String(frames), '-sc_threshold', '0']
 
@@ -52,23 +55,53 @@ describe.concurrent('ffmpeg', () => {
     return new ThumbnailGenerator(createBestFrameStarter(PATHS, { maxSearchMs }), stuck, {
       timeoutMs,
       killGraceMs: 5_000,
+      temporaryPrefix: `${basename(folder)}/`,
     })
   }
 
+  const generate = async (path: string, { widths = [640], maxSearchMs = MAX_SEARCH_MS } = {}) => {
+    const { images } = await createGenerator({ maxSearchMs }).generate(path, widths, signal)
+
+    return images.map(image => image.path)
+  }
+
+  const generateOne = async (path: string, options?: { maxSearchMs: number }) => {
+    const [image] = await generate(path, options)
+
+    if (!image) throw new Error('No image was generated')
+
+    return image
+  }
+
   it.each([
-    ['landscape.mp4', { size: '1280x720' }, 360],
-    ['portrait.mp4', { size: '360x640' }, 1_138],
-    ['short.mp4', { duration: 0.2 }, 480],
-    ['od:d -name.mp4', {}, 480],
-  ])('creates a JPEG 640 pixels wide for %s', async (name, options, height) => {
+    ['landscape.mp4', { size: '1280x720' }, [180, 360, 720]],
+    ['portrait.mp4', { size: '360x640' }, [568, 1_138, 2_276]],
+    ['short.mp4', { duration: 0.2 }, [240, 480, 960]],
+    ['od:d -name.mp4', {}, [240, 480, 960]],
+  ])('creates a JPEG in every width for %s', async (name, options, heights) => {
     const path = join(folder, name)
 
     await createVideo(path, options)
 
-    const thumbnail = await createGenerator().generate(path, signal)
+    const images = await generate(path, { widths: WIDTHS })
 
-    expect(await getImageSize(thumbnail.filePath)).toEqual({ codec: 'mjpeg', width: 640, height })
-    await thumbnail.dispose()
+    expect(await Promise.all(images.map(getImageSize))).toEqual(
+      WIDTHS.map((width, index) => ({ codec: 'mjpeg', width, height: heights[index] })),
+    )
+  })
+
+  it.each<[string, (path: string) => Promise<void>]>([
+    ['a chosen frame', path => createVideo(path, { duration: 8 })],
+    ['a frame from the start', path => createVideoWithoutDuration(path, 8)],
+  ])('shows %s in every width', async (name, create) => {
+    const path = join(folder, `${name}.mkv`)
+
+    await create(path)
+
+    const [small = '', medium = '', large = ''] = await generate(path, { widths: WIDTHS })
+
+    expect(await getDifference(small, large)).toBeLessThan(MAX_SCALING_DIFFERENCE)
+    expect(await getDifference(medium, large)).toBeLessThan(MAX_SCALING_DIFFERENCE)
   })
 
   it.each<[string, Scene[]]>([
@@ -93,10 +126,9 @@ describe.concurrent('ffmpeg', () => {
 
     await createVideoWithScenes(path, scenes)
 
-    const thumbnail = await createGenerator().generate(path, signal)
+    const image = await generateOne(path)
 
-    expect(await getMainColor(thumbnail.filePath)).toBe('blue')
-    await thumbnail.dispose()
+    expect(await getMainColor(image)).toBe('blue')
   })
 
   it('uses the best frame so far when the search takes too long', async () => {
@@ -108,10 +140,9 @@ describe.concurrent('ffmpeg', () => {
 
     await createVideoWithScenes(path, scenes, setKeyFrameInterval(25))
 
-    const thumbnail = await createGenerator({ maxSearchMs: 0 }).generate(path, signal)
+    const image = await generateOne(path, { maxSearchMs: 0 })
 
-    expect(await getMainColor(thumbnail.filePath)).toBe('red')
-    await thumbnail.dispose()
+    expect(await getMainColor(image)).toBe('red')
   })
 
   it('saves the same frame that it measured', async () => {
@@ -119,10 +150,9 @@ describe.concurrent('ffmpeg', () => {
 
     await createFlickeringVideo(path, { duration: 3, blueInterval: 2 })
 
-    const thumbnail = await createGenerator().generate(path, signal)
+    const image = await generateOne(path)
 
-    expect(await getMainColor(thumbnail.filePath)).toBe('blue')
-    await thumbnail.dispose()
+    expect(await getMainColor(image)).toBe('blue')
   })
 
   it('looks at key frames, which need the least decoding', async () => {
@@ -130,10 +160,9 @@ describe.concurrent('ffmpeg', () => {
 
     await createFlickeringVideo(path, { duration: 11, blueInterval: 50, encoding: setKeyFrameInterval(50) })
 
-    const thumbnail = await createGenerator().generate(path, signal)
+    const image = await generateOne(path)
 
-    expect(await getMainColor(thumbnail.filePath)).toBe('blue')
-    await thumbnail.dispose()
+    expect(await getMainColor(image)).toBe('blue')
   })
 
   it('compares other frames when a clip has only one key frame', async () => {
@@ -145,10 +174,9 @@ describe.concurrent('ffmpeg', () => {
 
     await createVideoWithScenes(path, scenes, setKeyFrameInterval(1_000))
 
-    const thumbnail = await createGenerator().generate(path, signal)
+    const image = await generateOne(path)
 
-    expect(await getMainColor(thumbnail.filePath)).toBe('blue')
-    await thumbnail.dispose()
+    expect(await getMainColor(image)).toBe('blue')
   })
 
   it('decodes each of the 8 frames only once', async () => {
@@ -161,7 +189,7 @@ describe.concurrent('ffmpeg', () => {
 
     const process = createBestFrameStarter({ ...PATHS, ffmpegPath }, { maxSearchMs: MAX_SEARCH_MS })(
       path,
-      join(folder, 'counted.jpg'),
+      WIDTHS.map(width => ({ width, path: join(folder, `counted.${width}.jpg`) })),
     )
 
     expect(await process.waitForCompletion()).toBe(0)
@@ -174,7 +202,9 @@ describe.concurrent('ffmpeg', () => {
 
     await createVideo(path)
 
-    const process = createBestFrameStarter(PATHS, { maxSearchMs: MAX_SEARCH_MS })(path, outputPath)
+    const process = createBestFrameStarter(PATHS, { maxSearchMs: MAX_SEARCH_MS })(path, [
+      { width: 640, path: outputPath },
+    ])
 
     expect(await process.waitForCompletion()).not.toBe(0)
     expect(process.getStderr()).toContain(outputPath)
@@ -190,10 +220,9 @@ describe.concurrent('ffmpeg', () => {
 
     await create(path)
 
-    const thumbnail = await createGenerator().generate(path, signal)
+    const image = await generateOne(path)
 
-    expect(await getImageSize(thumbnail.filePath)).toMatchObject({ width: 640 })
-    await thumbnail.dispose()
+    expect(await getImageSize(image)).toMatchObject({ width: 640 })
   })
 
   it('does not start ffmpeg after it was killed while reading the duration', async () => {
@@ -205,7 +234,7 @@ describe.concurrent('ffmpeg', () => {
     const process = createBestFrameStarter(
       { ffmpegPath: FAKE_FFMPEG_PATH, ffprobePath: probePath },
       { maxSearchMs: MAX_SEARCH_MS },
-    )('a.mp4', outputPath)
+    )('a.mp4', [{ width: 640, path: outputPath }])
 
     process.kill()
 
@@ -222,11 +251,11 @@ describe.concurrent('ffmpeg', () => {
     const path = join(folder, name)
 
     await create(path)
-    await expect(createGenerator().generate(path, signal)).rejects.toThrow(PermanentException)
+    await expect(createGenerator().generate(path, WIDTHS, signal)).rejects.toThrow(PermanentException)
   })
 
   it('reports a missing video as an ordinary failure', async () => {
-    const generating = createGenerator().generate(join(folder, 'missing.mp4'), signal)
+    const generating = createGenerator().generate(join(folder, 'missing.mp4'), WIDTHS, signal)
 
     await expect(generating).rejects.toThrow('No such file or directory')
     await expect(generating).rejects.not.toThrow(PermanentException)
@@ -236,7 +265,9 @@ describe.concurrent('ffmpeg', () => {
     const path = join(folder, 'slow.mp4')
 
     await createVideo(path, { size: '1280x720' })
-    await expect(createGenerator({ timeoutMs: 1 }).generate(path, signal)).rejects.toThrow(GenerationTimeoutException)
+    await expect(createGenerator({ timeoutMs: 1 }).generate(path, WIDTHS, signal)).rejects.toThrow(
+      GenerationTimeoutException,
+    )
   })
 
   it('survives when no file handles are left to start a process', async () => {
@@ -249,7 +280,7 @@ describe.concurrent('ffmpeg', () => {
       try {
         for (;;) openSync('/dev/null', 'r')
       } catch {
-        await createBestFrameStarter({ ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe' }, { maxSearchMs: 0 })('a.mp4', 'a.jpg').waitForCompletion().catch(error => {
+        await createBestFrameStarter({ ffmpegPath: 'ffmpeg', ffprobePath: 'ffprobe' }, { maxSearchMs: 0 })('a.mp4', []).waitForCompletion().catch(error => {
           console.log(error.code)
         })
       }

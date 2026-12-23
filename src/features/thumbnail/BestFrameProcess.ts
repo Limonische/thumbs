@@ -9,7 +9,7 @@ import type { FfmpegPaths } from '#src/features/thumbnail/FfmpegProcess'
 import FfmpegProcess, { KILLED_EXIT_CODE } from '#src/features/thumbnail/FfmpegProcess'
 import { parseFrameStatistics, scoreFrame } from '#src/features/thumbnail/scoreFrame'
 import type ThumbnailProcessInterface from '#src/features/thumbnail/ThumbnailProcessInterface'
-import type { StartThumbnailProcess } from '#src/features/thumbnail/ThumbnailProcessInterface'
+import type { StartThumbnailProcess, ThumbnailImage } from '#src/features/thumbnail/ThumbnailProcessInterface'
 import { IMAGE_EXTENSION } from '#src/infrastructure/storage/imageFormat'
 
 const SPOTS = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
@@ -19,7 +19,7 @@ export type FrameSearchOptions = {
 }
 
 type Frame = {
-  path: string
+  startSeconds: number
   score: number
 }
 
@@ -32,10 +32,10 @@ export default class BestFrameProcess implements ThumbnailProcessInterface {
     private readonly paths: FfmpegPaths,
     private readonly options: FrameSearchOptions,
     private readonly videoPath: string,
-    private readonly outputPath: string,
+    private readonly images: ThumbnailImage[],
   ) {
     this.current = new FfmpegProcess(paths.ffprobePath, createDurationParameters(videoPath))
-    this.completion = this.createImage(this.current)
+    this.completion = this.createImages(this.current)
   }
 
   public kill() {
@@ -51,15 +51,15 @@ export default class BestFrameProcess implements ThumbnailProcessInterface {
     return this.current.getStderr()
   }
 
-  private async createImage(probe: FfmpegProcess) {
+  private async createImages(probe: FfmpegProcess) {
     await probe.waitForCompletion()
 
     const durationSeconds = Number.parseFloat(probe.getStdout())
     const bestFrame = Number.isNaN(durationSeconds) ? null : await this.findBestFrame(durationSeconds)
 
-    if (!bestFrame || this.isKilled) return await this.run(createFallbackParameters(this.videoPath, this.outputPath))
+    if (!bestFrame || this.isKilled) return await this.run(createFallbackParameters(this.videoPath, this.images))
 
-    await rename(bestFrame.path, this.outputPath)
+    for (const { path } of this.images) await rename(this.getFramePath(path, bestFrame.startSeconds), path)
 
     return 0
   }
@@ -87,19 +87,18 @@ export default class BestFrameProcess implements ThumbnailProcessInterface {
   }
 
   private async saveFrame(startSeconds: number, isKeyFrameOnly: boolean): Promise<Frame | null> {
-    const path = `${this.outputPath}-${startSeconds}.${IMAGE_EXTENSION}`
-    const parameters = createFrameParameters({
-      videoPath: this.videoPath,
-      outputPath: path,
-      startSeconds,
-      isKeyFrameOnly,
-    })
+    const images = this.images.map(({ width, path }) => ({ width, path: this.getFramePath(path, startSeconds) }))
+    const parameters = createFrameParameters({ videoPath: this.videoPath, images, startSeconds, isKeyFrameOnly })
 
     if ((await this.run(parameters)) !== 0) return null
 
     const statistics = parseFrameStatistics(this.current.getStdout())
 
-    return statistics && { path, score: scoreFrame(statistics) }
+    return statistics && { startSeconds, score: scoreFrame(statistics) }
+  }
+
+  private getFramePath(path: string, startSeconds: number) {
+    return `${path}-${startSeconds}.${IMAGE_EXTENSION}`
   }
 
   private async run(parameters: string[]) {
@@ -113,5 +112,5 @@ export default class BestFrameProcess implements ThumbnailProcessInterface {
 
 export const createBestFrameStarter =
   (paths: FfmpegPaths, options: FrameSearchOptions): StartThumbnailProcess =>
-  (videoPath, outputPath) =>
-    new BestFrameProcess(paths, options, videoPath, outputPath)
+  (videoPath, images) =>
+    new BestFrameProcess(paths, options, videoPath, images)

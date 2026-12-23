@@ -6,7 +6,7 @@ import { cleanErrorOutput, findDiskError, findPermanentError, getLastLine } from
 import GenerationFailedException from '#src/features/thumbnail/GenerationFailedException'
 import GenerationTimeoutException from '#src/features/thumbnail/GenerationTimeoutException'
 import type ThumbnailProcessInterface from '#src/features/thumbnail/ThumbnailProcessInterface'
-import type { StartThumbnailProcess } from '#src/features/thumbnail/ThumbnailProcessInterface'
+import type { StartThumbnailProcess, ThumbnailImage } from '#src/features/thumbnail/ThumbnailProcessInterface'
 import UnusableVideoException from '#src/features/thumbnail/UnusableVideoException'
 import { IMAGE_EXTENSION } from '#src/infrastructure/storage/imageFormat'
 import InterruptedException from '#src/shared/exceptions/InterruptedException'
@@ -21,7 +21,7 @@ export type ThumbnailGeneratorOptions = {
 }
 
 export type GeneratedThumbnail = {
-  filePath: string
+  images: ThumbnailImage[]
   dispose: () => Promise<void>
 }
 
@@ -32,20 +32,20 @@ export default class ThumbnailGenerator {
     private readonly options: ThumbnailGeneratorOptions,
   ) {}
 
-  public async generate(videoPath: string, signal: AbortSignal): Promise<GeneratedThumbnail> {
+  public async generate(videoPath: string, widths: number[], signal: AbortSignal): Promise<GeneratedThumbnail> {
     const folder = await this.createFolder()
-    const filePath = join(folder, `thumbnail.${IMAGE_EXTENSION}`)
+    const images = widths.map(width => ({ width, path: join(folder, `${width}.${IMAGE_EXTENSION}`) }))
     const dispose = () => rm(folder, { recursive: true, force: true })
 
     try {
-      await this.createImage(videoPath, filePath, signal)
+      await this.createImages(videoPath, images, signal)
     } catch (error) {
       await dispose()
 
       throw error
     }
 
-    return { filePath, dispose }
+    return { images, dispose }
   }
 
   private async createFolder() {
@@ -56,17 +56,19 @@ export default class ThumbnailGenerator {
     }
   }
 
-  private async createImage(videoPath: string, filePath: string, signal: AbortSignal) {
+  private async createImages(videoPath: string, images: ThumbnailImage[], signal: AbortSignal) {
     if (signal.aborted) throw new InterruptedException()
 
-    const process = this.startProcess(videoPath, filePath)
+    const process = this.startProcess(videoPath, images)
     const exitCode = await this.waitForExit(process, signal)
     const errorOutput = cleanErrorOutput(process.getStderr())
 
     if (exitCode !== 0) throw this.createFailure(exitCode, errorOutput)
 
-    if (!(await this.hasContent(filePath))) {
-      throw new GenerationFailedException('ffmpeg did not produce an image', errorOutput)
+    for (const { path } of images) {
+      if (!(await this.hasContent(path))) {
+        throw new GenerationFailedException('ffmpeg did not produce an image', errorOutput)
+      }
     }
   }
 

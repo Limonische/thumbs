@@ -3,8 +3,6 @@
 
 exec 2>/dev/null
 
-for output; do :; done
-
 case "$*" in
   *metadata=print*) exit 0 ;;
 esac
@@ -17,4 +15,10 @@ case "$*" in
   *kills-worker*) kill -9 "$PPID" ;;
 esac
 
-echo image > "${output#file:}"
+for argument; do
+  case "$argument" in
+    file:*) [ "$previous" = "-i" ] || echo image > "${argument#file:}" ;;
+  esac
+
+  previous=$argument
+done

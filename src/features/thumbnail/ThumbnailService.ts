@@ -113,7 +113,7 @@ export default class ThumbnailService {
 
       const thumbnailKey = createThumbnailKey(job.path)
 
-      await outages.run(() => storage.store(thumbnailKey, thumbnail.filePath), signal)
+      for (const { path } of thumbnail.images) await outages.run(() => storage.store(thumbnailKey, path), signal)
 
       return {
         result: AttemptResult.SUCCEEDED,
@@ -130,7 +130,7 @@ export default class ThumbnailService {
     if (!(await this.isCurrent(job))) return null
 
     try {
-      return await generator.generate(sourceFolder.getPath(job.path), signal)
+      return await generator.generate(sourceFolder.getPath(job.path), [640], signal)
     } catch (error) {
       if (!this.isInterruption(error)) await sourceFolder.assertAvailable()
 

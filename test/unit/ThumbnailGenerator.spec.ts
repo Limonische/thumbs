@@ -1,4 +1,4 @@
-import { access, readdir, readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -40,21 +40,21 @@ describe('ThumbnailGenerator', () => {
       temporaryPrefix: TEMPORARY_PREFIX,
     })
 
-    const generating = generator.generate('/videos/a.mp4', signal)
+    const generating = generator.generate('/videos/a.mp4', [320, 640], signal)
 
     generating.catch(() => undefined)
 
     return generating
   }
 
-  it('returns the generated image and removes it on request', async () => {
-    const thumbnail = await generate(succeed)
+  it('returns an image for each width and removes them on request', async () => {
+    const { images, dispose } = await generate(succeed)
 
     expect(starter.videoPaths).toEqual(['/videos/a.mp4'])
-    expect(await readFile(thumbnail.filePath, 'utf8')).toBe('image')
+    expect(images.map(({ width }) => width)).toEqual([320, 640])
+    expect(await Promise.all(images.map(({ path }) => readFile(path, 'utf8')))).toEqual(['image 320', 'image 640'])
 
-    await thumbnail.dispose()
-    await expect(access(thumbnail.filePath)).rejects.toThrow()
+    await dispose()
     expect(await listTemporaryFolders()).toEqual([])
   })
 
@@ -67,8 +67,16 @@ describe('ThumbnailGenerator', () => {
     ],
     [
       'empty',
-      async (process, outputPath) => {
-        await writeFile(outputPath, '')
+      async (process, images) => {
+        await Promise.all(images.map(({ path }) => writeFile(path, '')))
+        process.exit(0)
+      },
+    ],
+    [
+      'missing in one size',
+      async (process, [first]) => {
+        if (first) await writeFile(first.path, 'image')
+
         process.exit(0)
       },
     ],

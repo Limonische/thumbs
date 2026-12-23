@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 
 import type ThumbnailProcessInterface from '#src/features/thumbnail/ThumbnailProcessInterface'
-import type { StartThumbnailProcess } from '#src/features/thumbnail/ThumbnailProcessInterface'
+import type { StartThumbnailProcess, ThumbnailImage } from '#src/features/thumbnail/ThumbnailProcessInterface'
 
 export default class FakeThumbnailProcess implements ThumbnailProcessInterface {
   public isKilled = false
@@ -38,10 +38,10 @@ export default class FakeThumbnailProcess implements ThumbnailProcessInterface {
   }
 }
 
-export type ProcessBehaviour = (process: FakeThumbnailProcess, outputPath: string, videoPath: string) => unknown
+export type ProcessBehaviour = (process: FakeThumbnailProcess, images: ThumbnailImage[], videoPath: string) => unknown
 
-export const succeed: ProcessBehaviour = async (process, outputPath) => {
-  await writeFile(outputPath, 'image')
+export const succeed: ProcessBehaviour = async (process, images) => {
+  await Promise.all(images.map(({ width, path }) => writeFile(path, `image ${width}`)))
   process.exit(0)
 }
 
@@ -59,12 +59,12 @@ export class FakeProcessStarter {
 
   constructor(public behaviour: ProcessBehaviour = succeed) {}
 
-  public readonly start: StartThumbnailProcess = (videoPath, outputPath) => {
+  public readonly start: StartThumbnailProcess = (videoPath, images) => {
     const process = new FakeThumbnailProcess()
 
     this.processes.push(process)
     this.videoPaths.push(videoPath)
-    this.behaviour(process, outputPath, videoPath)
+    this.behaviour(process, images, videoPath)
     this.firstStart.resolve(process)
 
     return process

@@ -84,11 +84,11 @@ export const createVideoWithWrongDuration = async (path: string) => {
   await writeFile(path, content.subarray(0, content.length * 0.05))
 }
 
-export const createVideoWithoutDuration = async (path: string) => {
-  await createVideo(path, { duration: 2 })
+export const createVideoWithoutDuration = async (path: string, duration = 2) => {
+  await createVideo(path, { duration })
   await run('/bin/sh', [
     '-c',
-    'ffmpeg -loglevel error -i "$0" -c copy -f matroska - > "$0.tmp" && mv "$0.tmp" "$0"',
+    'ffmpeg -loglevel error -i "$0" -c copy -f matroska -live 1 - > "$0.tmp" && mv "$0.tmp" "$0"',
     path,
   ])
 }
@@ -118,6 +118,23 @@ export const getMainColor = async (path: string) => {
   const [red = 0, , blue = 0] = stdout
 
   return red > blue ? 'red' : 'blue'
+}
+
+const readBrightness = async (path: string) => {
+  const { stdout } = await run(
+    'ffmpeg',
+    ['-loglevel', 'error', '-i', path, '-vf', 'scale=32:32', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+    { encoding: 'buffer' },
+  )
+
+  return [...stdout]
+}
+
+export const getDifference = async (firstPath: string, secondPath: string) => {
+  const [first, second] = await Promise.all([readBrightness(firstPath), readBrightness(secondPath)])
+  const differences = first.map((value, index) => Math.abs(value - (second[index] ?? 0)))
+
+  return differences.reduce((sum, difference) => sum + difference, 0) / differences.length
 }
 
 export const getImageSize = async (path: string) => {

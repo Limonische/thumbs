@@ -102,7 +102,7 @@ describe('ThumbnailService', () => {
     await createService().process(job, createContext())
 
     expect(starter.videoPaths).toEqual(['/videos/trips/a.mp4'])
-    expect(storage.files.get('trips/a.mp4.jpg')?.toString()).toBe('image')
+    expect(storage.files.get('trips/a.mp4.jpg')?.toString()).toBe('image 640')
     expect(await findVideo()).toMatchObject({
       status: VideoStatus.DONE,
       thumbnailKey: 'trips/a.mp4.jpg',
@@ -151,9 +151,9 @@ describe('ThumbnailService', () => {
   it('does not store a thumbnail when the video changed during generation', async () => {
     const job = await addVideo()
 
-    starter.behaviour = async (process, outputPath, videoPath) => {
+    starter.behaviour = async (process, images, videoPath) => {
       fileSystem.addFile(videoPath, { size: 101 })
-      await succeed(process, outputPath, videoPath)
+      await succeed(process, images, videoPath)
     }
     await createService().process(job, createContext())
 
@@ -266,12 +266,12 @@ describe('ThumbnailService', () => {
     const overlaps: number[] = []
 
     await crashWorker(suspect, 2)
-    starter.behaviour = async (process, outputPath, videoPath) => {
+    starter.behaviour = async (process, images, videoPath) => {
       running.push(videoPath)
       await new Promise(resolve => setTimeout(resolve, 30))
       overlaps.push(running.length)
       running.splice(running.indexOf(videoPath), 1)
-      await succeed(process, outputPath, videoPath)
+      await succeed(process, images, videoPath)
     }
 
     const service = createService()
