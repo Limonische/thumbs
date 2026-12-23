@@ -29,6 +29,7 @@ const FIRST_SCAN_POLL_MS = 1_000
 type WorkerOptions = {
   dependencies: Dependencies
   database: OpenDatabase
+  outages: OutageGuard
   libraryId: string
   redisUrl: string
   signal: AbortSignal
@@ -37,6 +38,7 @@ type WorkerOptions = {
 const waitForFirstScan = async (
   { sources }: OpenDatabase,
   { sourceDir, logger }: Dependencies,
+  outages: OutageGuard,
   signal: AbortSignal,
 ) => {
   let source = await sources.find(sourceDir)
@@ -45,13 +47,13 @@ const waitForFirstScan = async (
 
   while (!source) {
     await delay(FIRST_SCAN_POLL_MS, signal)
-    source = await sources.find(sourceDir)
+    source = await outages.run(() => sources.find(sourceDir), signal)
   }
 
   return source
 }
 
-const processQueue = async ({ dependencies, database, libraryId, redisUrl, signal }: WorkerOptions) => {
+const processQueue = async ({ dependencies, database, outages, libraryId, redisUrl, signal }: WorkerOptions) => {
   const { config, sourceDir, stuck, logger } = dependencies
   const { concurrency, jobLockMs } = config
 
@@ -62,7 +64,6 @@ const processQueue = async ({ dependencies, database, libraryId, redisUrl, signa
   )
   const producer = new BullMqProducer(redisUrl, { libraryId }, logger)
   const observer = new MetricsObserver({ stuck, countWaiting: () => producer.countWaiting() })
-  const outages = new OutageGuard({ maxWaitMs: Infinity }, logger)
   const thumbnailService = createThumbnailService({ ...dependencies, database, outages, observer })
   const metricsServer = new MetricsServer(observer, {
     redis: () => consumer.ping(),
@@ -94,11 +95,12 @@ const work = async (source: string | undefined, flags: ConfigFlags, context: Com
   await assertRedisAvailable(redisUrl)
 
   const database = await openDatabase(config)
+  const outages = new OutageGuard({ maxWaitMs: Infinity }, logger)
 
   try {
-    const { libraryId } = await waitForFirstScan(database, dependencies, signal)
+    const { libraryId } = await waitForFirstScan(database, dependencies, outages, signal)
 
-    await processQueue({ dependencies, database, libraryId, redisUrl, signal })
+    await processQueue({ dependencies, database, outages, libraryId, redisUrl, signal })
   } catch (error) {
     if (!(error instanceof InterruptedException)) throw error
   } finally {

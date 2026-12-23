@@ -11,7 +11,6 @@ import { createThumbnailKey } from '#src/infrastructure/storage/createThumbnailK
 export type StartedAttempt = {
   id: number
   job: ThumbnailJob
-  startedAt: Date
 }
 
 export type AttemptOutcome = {
@@ -42,7 +41,7 @@ export default class AttemptRepository extends DatabaseRepository {
         const { size, modifiedAt } = job
         const [attempt] = await transaction.insert(attempts).values({ videoId: video.id, size, modifiedAt }).returning()
 
-        return attempt ? { id: attempt.id, job, startedAt: attempt.startedAt } : null
+        return attempt ? { id: attempt.id, job } : null
       }),
     )
   }

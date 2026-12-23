@@ -53,10 +53,6 @@ export default class MemoryQueue implements JobProducerInterface, JobConsumerInt
     return this.waiting.length + this.retryTimers.size
   }
 
-  public async close() {
-    await this.stop(0)
-  }
-
   public start(processJob: ProcessJob) {
     this.processJob = processJob
     this.startWaitingJobs()

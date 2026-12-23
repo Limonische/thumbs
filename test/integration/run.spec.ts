@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { access, chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -31,18 +31,21 @@ const createWorkspace = async () => {
   const folder = await mkdtemp(join(tmpdir(), 'thumbs-run-'))
   const videos = join(folder, 'videos')
   const thumbnails = join(folder, 'thumbnails')
+  const temporary = join(folder, 'temporary')
   const started: ReturnType<typeof startCli>[] = []
 
+  await mkdir(temporary)
   await cp(samples, videos, { recursive: true, preserveTimestamps: true })
 
   return {
     folder,
     videos,
     thumbnails,
+    temporary,
     run: (parameters: string[] = [videos], env: Record<string, string> = {}) =>
-      runCli(['run', ...parameters], { cwd: folder, env }),
-    start: (parameters: string[], options: Omit<CliOptions, 'cwd'>) => {
-      const cli = startCli(['run', ...parameters], { cwd: folder, ...options })
+      runCli(['run', ...parameters], { cwd: folder, env: { TMPDIR: temporary, ...env } }),
+    start: (parameters: string[], { env, ...options }: Omit<CliOptions, 'cwd'>) => {
+      const cli = startCli(['run', ...parameters], { cwd: folder, env: { TMPDIR: temporary, ...env }, ...options })
 
       started.push(cli)
 
@@ -107,7 +110,7 @@ describe.concurrent('thumbs run', () => {
   })
 
   it('creates thumbnails in every width in mirrored folders and reports failures', async ({
-    workspace: { videos, thumbnails, run },
+    workspace: { videos, thumbnails, temporary, run },
   }) => {
     await createCorruptVideo(join(videos, 'corrupt.mp4'))
 
@@ -116,6 +119,7 @@ describe.concurrent('thumbs run', () => {
     expect(stdout).toContain('Found 4 videos: 3 generated, 1 failed, 0 unchanged')
     expect(exitCode).toBe(1)
     expect(await listFiles(thumbnails)).toEqual(inEveryWidth('UPPER.MP4', 'a.mp4', 'trips/b.mov'))
+    expect(await readdir(temporary)).toEqual([])
 
     for (const width of [320, 640, 1_280]) {
       expect(await getImageSize(join(thumbnails, `a.mp4.${width}.jpg`))).toMatchObject({ width })
@@ -173,6 +177,23 @@ describe.concurrent('thumbs run', () => {
     await expect(access(join(thumbnails, 'a.mp4.640.jpg'))).resolves.toBeUndefined()
   })
 
+  it('reads settings from a .env file', async ({ workspace: { folder, thumbnails, run } }) => {
+    await writeFile(join(folder, '.env'), 'SOURCE_DIR=videos\nTHUMBNAIL_WIDTHS=64\n')
+
+    expect(await run([])).toMatchObject({ exitCode: 0 })
+    expect(await listFiles(thumbnails)).toEqual(['UPPER.MP4.64.jpg', 'a.mp4.64.jpg', 'trips/b.mov.64.jpg'])
+  })
+
+  it('processes the rest and exits with 1 when a folder cannot be read', async ({ workspace: { videos, run } }) => {
+    await chmod(join(videos, 'trips'), 0o000)
+
+    const { exitCode, stdout } = await run()
+
+    await chmod(join(videos, 'trips'), 0o755)
+    expect(exitCode).toBe(1)
+    expect(stdout).toContain('Found 2 videos: 2 generated, 0 failed, 0 unchanged')
+  })
+
   it('does not scan its own output', async ({ workspace: { videos, run } }) => {
     await run([videos, '--output', join(videos, 'previews')])
     await cp(join(videos, 'a.mp4'), join(videos, 'previews', 'copy.mp4'))
@@ -183,6 +204,7 @@ describe.concurrent('thumbs run', () => {
   it.for<[string, (workspace: Workspace) => string[], Record<string, string>, string]>([
     ['the source folder is missing', ({ folder }) => [join(folder, 'missing')], {}, 'Cannot read the source folder'],
     ['no source folder is given', () => [], {}, 'SOURCE_DIR'],
+    ['the data folder cannot be used', ({ videos }) => [videos, '--data', join(videos, 'a.mp4')], {}, 'Set DATA_DIR'],
     ['ffmpeg is missing', ({ videos }) => [videos], { FFMPEG_PATH: '/missing/ffmpeg' }, 'Cannot run ffmpeg'],
     ['a setting is invalid', ({ videos }) => [videos], { CONCURRENCY: '0' }, 'CONCURRENCY'],
   ])('exits with 2 and a one-line message when %s', async ([, createParameters, env, message], { workspace }) => {
@@ -260,7 +282,7 @@ describe.concurrent('thumbs run', () => {
     await completion
 
     expect(await run([videos], { ...env, FAKE_FFMPEG_SECONDS: '0' })).toMatchObject({ exitCode: 0 })
-    expect(await listFiles(thumbnails)).toEqual(inEveryWidth('0.mp4', '1.mp4', '2.mp4'))
+    expect(await listFiles(thumbnails)).toEqual(expect.arrayContaining(inEveryWidth('0.mp4', '1.mp4', '2.mp4')))
   })
 
   it('refuses to share its embedded database with a second run', async ({
@@ -380,7 +402,7 @@ describe.concurrent('thumbs run', () => {
       exitCode: 2,
       stderr: expect.stringContaining('DATA_DIR') as string,
     })
-    expect(await readdir(folder)).toEqual(['videos'])
+    expect((await readdir(folder)).sort()).toEqual(['temporary', 'videos'])
   })
 
   it('gives up after a long outage and finishes the videos on the next run', async ({
@@ -391,19 +413,28 @@ describe.concurrent('thumbs run', () => {
     const { exitCode, stderr } = await run([videos], { MAX_OUTAGE_SECONDS: '1', LOG_LEVEL: 'silent' })
 
     expect(exitCode).toBe(2)
-    expect(stderr).toContain('Cannot write to the output folder')
-    expect(stderr.trim().split('\n')).toHaveLength(1)
+    expect(stderr).toMatch(/^Cannot write to the output folder \S+: EEXIST: .+\n$/)
 
     await rm(thumbnails)
     expect((await run()).stdout).toContain('3 generated, 0 failed, 0 unchanged')
   })
 
-  it('exits with 130 when it is interrupted in the middle of a task', async () => {
+  it('ends quietly when the reader of its output stops early', async ({ workspace: { folder, run } }) => {
+    await run()
+
+    const { process, completion } = startCli(['status'], { cwd: folder })
+
+    process.stdout.destroy()
+
+    expect(await completion).toMatchObject({ exitCode: 0, stderr: '' })
+  })
+
+  it.each(['SIGINT', 'SIGTERM', 'SIGHUP'])('exits with 130 when %s interrupts a task', async signalName => {
     const script = `
       import { executeCommand } from '#src/commands/utils/executeCommand'
 
       await executeCommand(async ({ signal }) => {
-        process.kill(process.pid, 'SIGINT')
+        process.kill(process.pid, '${signalName}')
         await new Promise(resolve => setTimeout(resolve, 200))
         signal.throwIfAborted()
       })

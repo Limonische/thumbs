@@ -31,7 +31,12 @@ const createParameters = (inputOptions: string[], videoPath: string, outputs: st
   ...outputs.flat(),
 ]
 
+// Not "-2" for the height, because that ignores pixels that are not square, as on DVDs.
+const createScale = (width: number) => `scale=${width}:trunc(ow/dar/2+0.5)*2:out_range=full,setsar=1`
+
 const createOutput = (filters: string[], target: string[]) => ['-frames:v', '1', '-vf', filters.join(','), ...target]
+
+const createImage = (filters: string[], path: string) => createOutput(filters, ['-update', '1', `file:${path}`])
 
 export const createDurationParameters = (videoPath: string) => [
   '-loglevel',
@@ -45,10 +50,8 @@ export const createDurationParameters = (videoPath: string) => [
 
 export const createFrameParameters = ({ videoPath, images, startSeconds, isKeyFrameOnly }: FrameParameters) =>
   createParameters([...(isKeyFrameOnly ? ['-skip_frame', 'nokey'] : []), '-ss', startSeconds.toFixed(3)], videoPath, [
-    createOutput(MEASURE, ['-f', 'null', '-']),
-    ...images.map(({ width, path }) =>
-      createOutput([SINGLE_FRAME, `scale=${width}:-2:out_range=full`, 'format=yuv420p'], [`file:${path}`]),
-    ),
+    createOutput(MEASURE, ['-an', '-f', 'null', '-']),
+    ...images.map(({ width, path }) => createImage([SINGLE_FRAME, createScale(width), 'format=yuv420p'], path)),
   ])
 
 export const createFallbackParameters = (videoPath: string, images: ThumbnailImage[]) => {
@@ -58,6 +61,6 @@ export const createFallbackParameters = (videoPath: string, images: ThumbnailIma
   return createParameters(
     [],
     videoPath,
-    images.map(({ width, path }) => createOutput([...chooseFrame, `scale=${width}:-2`], [`file:${path}`])),
+    images.map(({ width, path }) => createImage([...chooseFrame, createScale(width)], path)),
   )
 }

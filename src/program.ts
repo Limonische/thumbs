@@ -10,7 +10,7 @@ import ExitCode from '#src/commands/utils/ExitCode'
 import { registerWorkerCommand } from '#src/commands/worker'
 
 export const program = new Command('thumbs')
-  .description('Scans a folder for videos and generates a thumbnail for each')
+  .description('Scans a folder for videos and creates thumbnails of them in several sizes')
   .exitOverride(({ exitCode }) => {
     process.exit(exitCode ? ExitCode.UNABLE : ExitCode.SUCCESS)
   })

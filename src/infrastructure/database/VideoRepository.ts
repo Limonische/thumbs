@@ -22,6 +22,8 @@ export type VideoFailure = {
 export const matchesJob = ({ videoId, size, modifiedAt }: ThumbnailJob) =>
   and(eq(videos.id, videoId), eq(videos.size, size), eq(videos.modifiedAt, modifiedAt))
 
+const isFailed = and(eq(videos.status, VideoStatus.FAILED), isNull(videos.missingSince))
+
 export type MarkMissingOptions = {
   seenIds: number[]
   seenBefore: Date
@@ -105,7 +107,11 @@ export default class VideoRepository extends DatabaseRepository {
 
   public async countByStatus(): Promise<Record<VideoStatus, number>> {
     const counts = await this.query(database =>
-      database.select({ status: videos.status, count: count() }).from(videos).groupBy(videos.status),
+      database
+        .select({ status: videos.status, count: count() })
+        .from(videos)
+        .where(isNull(videos.missingSince))
+        .groupBy(videos.status),
     )
 
     return {
@@ -121,7 +127,7 @@ export default class VideoRepository extends DatabaseRepository {
       database
         .update(videos)
         .set({ status: VideoStatus.PENDING, lastError: null, unfinishedAttempts: 0 })
-        .where(eq(videos.status, VideoStatus.FAILED))
+        .where(isFailed)
         .returning({ id: videos.id }),
     )
 
@@ -145,7 +151,7 @@ export default class VideoRepository extends DatabaseRepository {
         })
         .from(videos)
         .leftJoin(attempts, isCountedAttempt)
-        .where(eq(videos.status, VideoStatus.FAILED))
+        .where(isFailed)
         .groupBy(videos.id)
         .orderBy(videos.path)
         .limit(limit),
@@ -166,10 +172,6 @@ export default class VideoRepository extends DatabaseRepository {
     return this.query(database =>
       database.select().from(videos).where(lt(videos.missingSince, missingBefore)).orderBy(videos.path),
     )
-  }
-
-  public async clearMissing(id: number) {
-    await this.query(database => database.update(videos).set({ missingSince: null }).where(eq(videos.id, id)))
   }
 
   public async removeMissing(id: number) {

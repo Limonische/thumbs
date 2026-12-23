@@ -58,12 +58,12 @@ A subfolder that cannot be read is logged and skipped, and its videos are not ma
 
 `--watch` repeats the scan after a pause. Files changed in the last 10 seconds wait for the next round, since they may still be copying. `--verify` also restores thumbnails that are missing from the storage.
 
-The job ID is a hash of path, size, modified time and widths, so overlapping scans cannot queue the same version twice.
+The job ID is a hash of path, size, modified time and widths, so overlapping scans cannot queue the same version twice. If a worker finishes a video just before a scan queues it, the next worker skips the job.
 
 ## Processing a video
 
 1. Record the start of an attempt, together with the names of the files to come. After a crash, the attempt still counts and `prune` can find the files.
-2. Stop if the video is gone or has changed since it was queued. The next scan takes care of the new version.
+2. Stop if the video is already finished, is gone or has changed since it was queued. The next scan takes care of a new version.
 3. Let ffmpeg write into a temporary folder. It has to exit with 0 and leave an image in every width that is not empty.
 4. Store the images. The video is checked again before each one, so that an old version is not stored.
 5. Mark the video as `done`.
@@ -142,7 +142,7 @@ Thumbnails in another storage than the current one are kept, and the command nam
 
 ## Operation
 
-- PGlite allows one process at a time, so commands take a lock in the data folder. The next command takes over a lock left by a crash. If it came from another host or container, you have to delete it by hand, because its process cannot be checked.
+- PGlite allows one process at a time, so commands take a lock in the data folder. The next command takes over a lock left by a crash. If it came from another host or container, you have to delete it by hand, because its process cannot be checked. Containers with the same host name look like one host, so they must not share a data folder.
 - Workers serve `/metrics` for Prometheus, `/health/live` and `/health/ready` on port 9464. A second worker on the same machine needs another `METRICS_PORT`.
 - S3 credentials also need permission to list the bucket. Without it, S3 answers 403 instead of 404 for a missing object, which looks like an outage.
 
@@ -162,7 +162,8 @@ Integration tests run the built program. Some use the real ffmpeg, for example t
 - Videos smaller than a requested width are enlarged.
 - Some videos do not state their duration, and large widths then need a lot of memory. For one in 1080p, ffmpeg took 240 MB with the default widths and 1.1 GB with 3840.
 - File names over 246 bytes fail on a local disk, and names that are not valid UTF-8 are skipped.
-- Changing the output location does not move existing thumbnails, but `--verify` creates them again there.
+- Changing the output location does not move existing thumbnails. `--verify` creates them again in the new one, and you have to delete the old ones yourself.
+- A killed process can leave files behind: `thumbs-*` in the system's temporary folder and `.thumbs-*.tmp` in the output folder.
 - If a worker freezes just before storing an image and the video is replaced meanwhile, the old image can overwrite the new one.
 - If a drive mounted inside the source folder has been disconnected for more than 7 days, `prune` treats its videos as deleted. Check that it is there before using `--apply`.
 

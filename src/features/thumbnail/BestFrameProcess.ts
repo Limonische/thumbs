@@ -71,11 +71,11 @@ export default class BestFrameProcess implements ThumbnailProcessInterface {
 
     for (const spot of SPOTS) {
       const startSeconds = durationSeconds * spot
-      let frame = await this.saveFrame(startSeconds, isKeyFrameOnly)
+      let frame = await this.saveFrame(startSeconds, isKeyFrameOnly, deadline)
 
       if (!frame && isKeyFrameOnly) {
         isKeyFrameOnly = false
-        frame = await this.saveFrame(startSeconds, isKeyFrameOnly)
+        frame = await this.saveFrame(startSeconds, isKeyFrameOnly, deadline)
       }
 
       if (frame && frame.score > (best?.score ?? -1)) best = frame
@@ -86,11 +86,15 @@ export default class BestFrameProcess implements ThumbnailProcessInterface {
     return best
   }
 
-  private async saveFrame(startSeconds: number, isKeyFrameOnly: boolean): Promise<Frame | null> {
+  private async saveFrame(startSeconds: number, isKeyFrameOnly: boolean, deadline: number): Promise<Frame | null> {
+    const timeoutMs = Math.ceil(deadline - performance.now())
+
+    if (timeoutMs <= 0) return null
+
     const images = this.images.map(({ width, path }) => ({ width, path: this.getFramePath(path, startSeconds) }))
     const parameters = createFrameParameters({ videoPath: this.videoPath, images, startSeconds, isKeyFrameOnly })
 
-    if ((await this.run(parameters)) !== 0) return null
+    if ((await this.run(parameters, timeoutMs)) !== 0) return null
 
     const statistics = parseFrameStatistics(this.current.stdout)
 
@@ -101,10 +105,10 @@ export default class BestFrameProcess implements ThumbnailProcessInterface {
     return `${path}-${startSeconds}.${IMAGE_EXTENSION}`
   }
 
-  private async run(parameters: string[]) {
+  private async run(parameters: string[], timeoutMs?: number) {
     if (this.isKilled) return KILLED_EXIT_CODE
 
-    this.current = new FfmpegProcess(this.paths.ffmpegPath, parameters)
+    this.current = new FfmpegProcess(this.paths.ffmpegPath, parameters, timeoutMs)
 
     return this.current.completion
   }

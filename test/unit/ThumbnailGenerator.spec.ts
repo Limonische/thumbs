@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 
@@ -13,7 +14,7 @@ import StuckOperationsTracker from '#src/shared/resilience/StuckOperationsTracke
 import type { ProcessBehaviour } from '#test/helpers/FakeThumbnailProcess'
 import { failWith, FakeProcessStarter, succeed } from '#test/helpers/FakeThumbnailProcess'
 
-const TEMPORARY_PREFIX = 'thumbs-generator-test-'
+const TEMPORARY_PREFIX = `thumbs-generator-${randomUUID()}-`
 
 const listTemporaryFolders = async () => (await readdir(tmpdir())).filter(name => name.startsWith(TEMPORARY_PREFIX))
 

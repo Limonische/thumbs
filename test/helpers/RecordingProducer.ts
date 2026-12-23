@@ -19,8 +19,4 @@ export default class RecordingProducer implements JobProducerInterface {
   public async countWaiting() {
     return this.waiting
   }
-
-  public async close() {
-    return
-  }
 }

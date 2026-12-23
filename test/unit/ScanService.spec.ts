@@ -125,7 +125,7 @@ describe('ScanService', () => {
     expect(await scan({ widths: [1_280] })).toMatchObject({ queued: 0 })
   })
 
-  it('works in batches of 500', async () => {
+  it('splits the videos into batches', async () => {
     for (let index = 0; index < 1_201; index++) fileSystem.addFile(`/videos/${index}.mp4`)
 
     await scan()

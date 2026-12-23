@@ -22,6 +22,7 @@ import {
   createVideo,
   createVideoWithoutDuration,
   createVideoWithScenes,
+  createVideoWithUnknownAudio,
   createVideoWithWrongDuration,
   getDifference,
   getImageSize,
@@ -42,7 +43,7 @@ describe.concurrent('ffmpeg', () => {
   let folder: string
 
   beforeAll(async () => {
-    folder = await mkdtemp(join(tmpdir(), 'thumbs-ffmpeg-'))
+    folder = await mkdtemp(join(tmpdir(), 'thumbs-%d-ffmpeg-'))
   })
 
   afterAll(async () => {
@@ -77,6 +78,7 @@ describe.concurrent('ffmpeg', () => {
     ['landscape.mp4', { size: '1280x720' }, [180, 360, 720]],
     ['portrait.mp4', { size: '360x640' }, [568, 1_138, 2_276]],
     ['short.mp4', { duration: 0.2 }, [240, 480, 960]],
+    ['widescreen-dvd.mp4', { size: '720x576', pixelRatio: '64/45' }, [180, 360, 720]],
     ['od:d -name.mp4', {}, [240, 480, 960]],
   ])('creates a JPEG in every width for %s', async (name, options, heights) => {
     const path = join(folder, name)
@@ -129,6 +131,39 @@ describe.concurrent('ffmpeg', () => {
     const image = await generateOne(path)
 
     expect(await getMainColor(image)).toBe('blue')
+  })
+
+  it('looks for the best frame even if the sound cannot be decoded', async () => {
+    const path = join(folder, 'unknown-audio.mkv')
+
+    await createVideoWithUnknownAudio(path, [
+      ['plainRed', 5],
+      ['detailedBlue', 15],
+    ])
+
+    const image = await generateOne(path)
+
+    expect(await getMainColor(image)).toBe('blue')
+  })
+
+  it('takes a frame from the start when even the first spot takes too long', async () => {
+    const path = join(folder, 'slow-spots.mp4')
+    const ffmpegPath = join(folder, 'slow-ffmpeg.sh')
+    const outputPath = join(folder, 'slow-spots.jpg')
+
+    await createVideo(path)
+    await writeFile(
+      ffmpegPath,
+      '#!/bin/sh\ncase "$*" in *metadata=print*) exec sleep 30 ;; *) exec ffmpeg "$@" ;; esac\n',
+      { mode: 0o755 },
+    )
+
+    const process = createBestFrameStarter({ ...PATHS, ffmpegPath }, { maxSearchMs: 200 })(path, [
+      { width: 640, path: outputPath },
+    ])
+
+    expect(await process.waitForCompletion()).toBe(0)
+    expect(await getImageSize(outputPath)).toMatchObject({ width: 640 })
   })
 
   it('uses the best frame so far when the search takes too long', async () => {

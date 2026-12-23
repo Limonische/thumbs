@@ -41,16 +41,20 @@ export const delay = async (durationMs: number, signal?: AbortSignal) => {
 
 export const settlesWithin = async (operation: Promise<unknown>, durationMs: number, signal?: AbortSignal) => {
   const timer = new AbortController()
-  const stopSignal = signal ? AbortSignal.any([signal, timer.signal]) : timer.signal
 
   const settled = operation.then(
     () => true,
     () => true,
   )
-  const elapsed = delay(durationMs, stopSignal).then(() => false)
+  const elapsed = delay(durationMs, timer.signal).then(
+    () => false,
+    () => false,
+  )
+  const outcome = Promise.race([settled, elapsed])
 
   try {
-    return await Promise.race([settled, elapsed])
+    // Not AbortSignal.any(), because in Node every combined signal leaves an entry behind on the original one.
+    return await (signal ? abortable(outcome, signal) : outcome)
   } finally {
     timer.abort()
   }

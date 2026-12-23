@@ -18,8 +18,18 @@ const assertDatabaseExists = async (dataDir: string) => {
   }
 }
 
+const acquireLock = async (dataDir: string) => {
+  try {
+    return await DatabaseLock.acquire(dataDir)
+  } catch (error) {
+    if (error instanceof ConfigurationException) throw error
+
+    throw new ConfigurationException(`Cannot use ${dataDir}. Set DATA_DIR to another folder`, { cause: error })
+  }
+}
+
 const openEmbeddedDatabase = async (dataDir: string): Promise<DatabaseConnection> => {
-  const lock = await DatabaseLock.acquire(dataDir)
+  const lock = await acquireLock(dataDir)
 
   try {
     const connection = await createDatabaseConnection({ dataDir: join(dataDir, 'database') })

@@ -7,15 +7,19 @@ const run = promisify(execFile)
 export type SampleOptions = {
   size?: string
   duration?: number
+  pixelRatio?: string
 }
 
-export const createVideo = async (path: string, { size = '320x240', duration = 1 }: SampleOptions = {}) => {
-  const source = `testsrc2=size=${size}:rate=25:duration=${duration}`
+export const createVideo = async (
+  path: string,
+  { size = '320x240', duration = 1, pixelRatio = '1/1' }: SampleOptions = {},
+) => {
+  const source = `testsrc2=size=${size}:rate=25:duration=${duration},setsar=${pixelRatio}`
 
   await run('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', source, '-pix_fmt', 'yuv420p', `file:${path}`])
 }
 
-export const SCENES = {
+const SCENES = {
   black: 'color=black',
   plainRed: 'color=red',
   detailedBlue: 'testsrc2',
@@ -47,6 +51,17 @@ export const createVideoWithScenes = async (path: string, scenes: Scene[], encod
     ...encoding,
     `file:${path}`,
   ])
+}
+
+export const createVideoWithUnknownAudio = async (path: string, scenes: Scene[]) => {
+  const silentPath = `${path}.mp4`
+
+  await createVideoWithScenes(silentPath, scenes)
+  await run('ffmpeg', [
+    ...['-loglevel', 'error', '-i', silentPath, '-f', 'lavfi', '-i', 'sine', '-shortest'],
+    ...['-c:v', 'copy', '-c:a', 'aac', path],
+  ])
+  await writeFile(path, (await readFile(path, 'latin1')).replace('A_AAC', 'A_XYZ'), 'latin1')
 }
 
 export type FlickeringOptions = {

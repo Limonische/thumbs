@@ -12,6 +12,7 @@ import type { DatabaseConnection } from '#src/infrastructure/database/createData
 import { createDatabaseConnection } from '#src/infrastructure/database/createDatabaseConnection'
 import { attempts, videos } from '#src/infrastructure/database/schema'
 import { startPostgres, startRedis } from '#test/helpers/containers'
+import { createProxy } from '#test/integration/createProxy'
 import { FAKE_FFMPEG_PATH, runCli, startCli } from '#test/integration/runCli'
 
 const POLL = { timeout: 30_000, interval: 50 }
@@ -51,6 +52,7 @@ const createWorkspace = async () => {
   return {
     folder,
     run,
+    getDatabaseUrl: (proxyUrl: string) => databaseUrl.href.replace(databaseUrl.host, new URL(proxyUrl).host),
     addVideos: async (...names: string[]) => {
       await Promise.all(names.map(name => writeFile(join(sourceDir, name), 'video')))
     },
@@ -214,6 +216,26 @@ describe.concurrent('thumbs scan and worker', () => {
     expect(await workspace.scan()).toMatchObject({ exitCode: 0 })
     await expect.poll(workspace.getStatuses, POLL).toEqual({ 'a.mp4': 'done' })
     expect(await misconfigured.completion).toMatchObject({ exitCode: 2 })
+  })
+
+  it('keeps waiting for the first scan while the database is down', async ({ workspace, expect }) => {
+    const proxy = await createProxy(postgres.getHost(), postgres.getPort())
+
+    await workspace.addVideos('a.mp4')
+    await workspace.run('migrate')
+
+    const worker = workspace.startWorker({ DATABASE_URL: workspace.getDatabaseUrl(proxy.url) })
+
+    await expect.poll(() => worker.output.stderr, POLL).toContain('Waiting for the first scan')
+    proxy.interrupt()
+    await expect.poll(() => worker.output.stderr, POLL).toContain('Waiting for an outage to end')
+    proxy.restore()
+
+    expect(await workspace.scan()).toMatchObject({ exitCode: 0 })
+    await expect.poll(workspace.getStatuses, POLL).toEqual({ 'a.mp4': 'done' })
+    worker.process.kill()
+    expect(await worker.completion).toMatchObject({ exitCode: 0 })
+    proxy.close()
   })
 
   it('leaves the jobs of another library on the same Redis alone', async ({ workspace, otherWorkspace, expect }) => {

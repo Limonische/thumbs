@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -45,6 +45,15 @@ describe('LocalStorage', () => {
     await storage.store('a.jpg', filePath)
 
     expect(await readdir(outputDir)).toEqual(['a.jpg'])
+  })
+
+  it('replaces a thumbnail in one step instead of writing into it', async () => {
+    await storage.store('a.jpg', filePath)
+
+    const before = await stat(join(outputDir, 'a.jpg'))
+
+    await storage.store('a.jpg', filePath)
+    expect((await stat(join(outputDir, 'a.jpg'))).ino).not.toBe(before.ino)
   })
 
   it('accepts the longest file name the disk allows', async () => {

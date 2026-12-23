@@ -12,6 +12,10 @@ try {
 
 process.env.UV_THREADPOOL_SIZE ??= '64'
 
+process.stdout.on('error', error => {
+  if (!hasErrorCode(error, ['EPIPE'])) throw error
+})
+
 // Imported dynamically, because Node reads the thread pool size once, when it is first needed.
 const { program } = await import('#src/program')
 

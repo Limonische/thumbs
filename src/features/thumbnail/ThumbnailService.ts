@@ -6,6 +6,7 @@ import type { ThumbnailImage } from '#src/features/thumbnail/ThumbnailProcessInt
 import type AttemptRepository from '#src/infrastructure/database/AttemptRepository'
 import type { AttemptOutcome, StartedAttempt } from '#src/infrastructure/database/AttemptRepository'
 import AttemptResult from '#src/infrastructure/database/AttemptResult'
+import type { VideoRecord } from '#src/infrastructure/database/schema'
 import type VideoRepository from '#src/infrastructure/database/VideoRepository'
 import VideoStatus from '#src/infrastructure/database/VideoStatus'
 import type SourceFolder from '#src/infrastructure/filesystem/SourceFolder'
@@ -72,7 +73,7 @@ export default class ThumbnailService {
     const { videos, crashes, outages } = this.dependencies
     const video = await outages.run(() => videos.findByJob(job), context.signal)
 
-    if (!video) return { result: AttemptResult.SUPERSEDED, isFinal: true }
+    if (!video || this.isFinished(video, job)) return { result: AttemptResult.SUPERSEDED, isFinal: true }
 
     const { unfinishedAttempts } = video
 
@@ -85,6 +86,12 @@ export default class ThumbnailService {
     }
 
     return crashes.run(unfinishedAttempts, () => this.attempt(job, context), context.signal)
+  }
+
+  private isFinished({ status, thumbnailWidths }: VideoRecord, { widths }: ThumbnailJob) {
+    if (status === VideoStatus.DONE) return widths.every(width => thumbnailWidths.includes(width))
+
+    return status === VideoStatus.FAILED
   }
 
   private async attempt(job: ThumbnailJob, context: AttemptContext): Promise<JobResult> {

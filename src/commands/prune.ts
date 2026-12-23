@@ -28,7 +28,7 @@ const formatPreview = ({ removable }: PruneSummary) => {
 }
 
 const formatBlock = ({ missing, total }: PruneSummary) =>
-  `${missing} of ${formatCount(total, 'video')} are missing, which looks like a disconnected drive. ` +
+  `${missing.toLocaleString('en-US')} of ${formatCount(total, 'video')} are missing, which looks like a disconnected drive. ` +
   'Nothing was removed. Add --force if the videos are really gone'
 
 const formatStoredElsewhere = (storedElsewhere: string[]) =>

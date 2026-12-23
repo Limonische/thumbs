@@ -3,7 +3,7 @@ import type UnavailableException from '#src/shared/exceptions/UnavailableExcepti
 export default class OutageTimeoutException extends Error {
   public override readonly name = 'OutageTimeoutException'
 
-  constructor(cause: UnavailableException) {
-    super(cause.message, { cause })
+  constructor({ message, cause }: UnavailableException) {
+    super(message, { cause })
   }
 }

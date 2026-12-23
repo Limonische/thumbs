@@ -60,9 +60,9 @@ describe('OutageGuard', () => {
   })
 
   it('gives up after the maximum wait', async () => {
-    const cause = new UnavailableException('storage is down')
+    const cause = new Error('no space left')
     const guard = createGuard(60_000)
-    const running = guard.run(() => Promise.reject(cause), signal)
+    const running = guard.run(() => Promise.reject(new UnavailableException('storage is down', { cause })), signal)
 
     running.catch(() => undefined)
     await vi.advanceTimersByTimeAsync(61_000)

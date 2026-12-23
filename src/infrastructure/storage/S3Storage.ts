@@ -18,7 +18,7 @@ const CONNECTION_TIMEOUT_MS = 5_000
 const REQUEST_TIMEOUT_MS = 30_000
 const MAX_ATTEMPTS = 3
 const OUTAGE_STATUSES = [301, 403, 429]
-const OUTAGE_NAMES = ['AuthorizationHeaderMalformed', 'ExpiredToken', 'InvalidToken']
+const OUTAGE_NAMES = ['AuthorizationHeaderMalformed', 'ExpiredToken', 'InvalidBucketName', 'InvalidToken']
 
 export type S3ConnectionOptions = {
   endpoint?: string

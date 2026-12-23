@@ -120,7 +120,7 @@ export default class PruneService {
     const { videos, storage, fileSystem, sourceFolder } = this.dependencies
 
     if (await fileSystem.getFileInfo(join(sourceDir, path))) {
-      await videos.clearMissing(id)
+      await videos.clearMissingByPath([path])
 
       return false
     }

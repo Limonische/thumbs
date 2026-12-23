@@ -132,6 +132,34 @@ describe('ThumbnailService', () => {
     expect(await findVideo()).toMatchObject({ status: VideoStatus.DONE, thumbnailWidths: [320, 640] })
   })
 
+  it.each([
+    [VideoStatus.DONE, { result: AttemptResult.SUCCEEDED, images: 2 }],
+    [VideoStatus.FAILED, { result: AttemptResult.FAILED, images: 0 }],
+  ])('does not repeat a job that was queued again after the video was %s', async (status, { result, images }) => {
+    const job = await addVideo()
+
+    if (status === VideoStatus.FAILED) starter.behaviour = failWith('moov atom not found')
+
+    await createService()
+      .process(job, createContext())
+      .catch(() => undefined)
+    expect(await findVideo()).toMatchObject({ status })
+
+    await createService().process(job, createContext())
+    expect(starter.videoPaths).toHaveLength(1)
+    expect(storage.files.size).toBe(images)
+    expect(await listResults()).toEqual([result])
+  })
+
+  it('adds a width to a video that is already done', async () => {
+    const job = await addVideo()
+
+    await createService().process({ ...job, widths: [320] }, createContext())
+    await createService().process(job, createContext())
+
+    expect(await findVideo()).toMatchObject({ status: VideoStatus.DONE, thumbnailWidths: [320, 640] })
+  })
+
   it('skips a video that is gone', async () => {
     const job = await addVideo()
 

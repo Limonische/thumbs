@@ -8,7 +8,7 @@ import { z } from 'zod'
 import DatabaseLockedException from '#src/infrastructure/database/DatabaseLockedException'
 import { hasErrorCode } from '#src/shared/utils/errors'
 
-export const lockOwnerSchema = z.object({
+const lockOwnerSchema = z.object({
   token: z.string(),
   host: z.string(),
   processId: z.number().int(),

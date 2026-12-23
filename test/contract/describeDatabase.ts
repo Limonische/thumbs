@@ -288,6 +288,22 @@ export const describeDatabase = (name: string, createDatabase: () => Promise<Tes
         expect(await videoRepository.listFailures(1)).toHaveLength(1)
       })
 
+      it('leaves deleted videos out of the status', async () => {
+        const deleted = await recordOne()
+
+        await complete(await recordOne({ path: 'b.mp4' }))
+        await videoRepository.fail(createJob(deleted), 'broken')
+        await videoRepository.markMissing({
+          seenIds: [(await find('b.mp4')).id],
+          seenBefore: await startNextScan(),
+          unreadablePaths: [],
+        })
+
+        expect(await videoRepository.countByStatus()).toEqual({ pending: 0, done: 1, failed: 0 })
+        expect(await videoRepository.listFailures(10)).toEqual([])
+        expect(await videoRepository.retryFailed()).toBe(0)
+      })
+
       it('fails only the version the job was created for', async () => {
         const outdatedJob = createJob(await recordOne())
         const currentJob = createJob(await recordOne({ size: 101 }))

@@ -19,9 +19,14 @@ export default class FfmpegProcess {
 
   private readonly process: ChildProcess
 
-  constructor(executablePath: string, parameters: string[]) {
+  constructor(executablePath: string, parameters: string[], timeoutMs?: number) {
     // Without "detached", Ctrl+C in a terminal also stops ffmpeg, and the active videos would count as failed.
-    this.process = spawn(executablePath, parameters, { stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+    this.process = spawn(executablePath, parameters, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true,
+      timeout: timeoutMs,
+      killSignal: 'SIGKILL',
+    })
     this.process.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
       this.stdout = (this.stdout + chunk).slice(-MAX_OUTPUT_LENGTH)
     })

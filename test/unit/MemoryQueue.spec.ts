@@ -43,6 +43,17 @@ describe('MemoryQueue', () => {
     expect(processJob).toHaveBeenCalledTimes(3)
   })
 
+  it('tries a job 3 times by default', async () => {
+    const queue = new MemoryQueue({ concurrency: 1 })
+    const processJob = vi.fn<ProcessJob>().mockRejectedValue(new Error('flaky'))
+
+    queue.start(processJob)
+    await queue.enqueue([job])
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(processJob.mock.calls.map(([, { isLastAttempt }]) => isLastAttempt)).toEqual([false, false, true])
+  })
+
   it('is idle when it has no jobs', async () => {
     const queue = new MemoryQueue({ concurrency: 1, maxAttempts: 3, backoffMs: 5_000 })
 
