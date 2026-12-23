@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -43,20 +43,20 @@ describe.concurrent('ffmpeg', () => {
   let folder: string
 
   beforeAll(async () => {
-    folder = await mkdtemp(join(tmpdir(), 'thumbs-%d-ffmpeg-'))
+    folder = await mkdtemp(join(tmpdir(), 'thumbs-ffmpeg-'))
   })
 
   afterAll(async () => {
     await rm(folder, { recursive: true })
   })
 
-  const createGenerator = ({ timeoutMs = 30_000, maxSearchMs = MAX_SEARCH_MS } = {}) => {
+  const createGenerator = ({ timeoutMs = 30_000, maxSearchMs = MAX_SEARCH_MS, subfolder = '' } = {}) => {
     const stuck = new StuckOperationsTracker(4)
 
     return new ThumbnailGenerator(createBestFrameStarter(PATHS, { maxSearchMs }), stuck, {
       timeoutMs,
       killGraceMs: 5_000,
-      temporaryPrefix: `${basename(folder)}/`,
+      temporaryPrefix: join(basename(folder), subfolder, '/'),
     })
   }
 
@@ -287,6 +287,20 @@ describe.concurrent('ffmpeg', () => {
 
     await create(path)
     await expect(createGenerator().generate(path, WIDTHS, signal)).rejects.toThrow(PermanentException)
+  })
+
+  it.each<[string, (path: string) => Promise<void>]>([
+    ['a chosen frame', createVideo],
+    ['a frame from the start', path => createVideoWithoutDuration(path, 1)],
+  ])('writes %s into a temporary folder whose name looks like a pattern', async (name, create) => {
+    const path = join(folder, `pattern, ${name}.mkv`)
+
+    await create(path)
+    await mkdir(join(folder, '%d'), { recursive: true })
+
+    const { images } = await createGenerator({ subfolder: '%d' }).generate(path, WIDTHS, signal)
+
+    expect(images).toHaveLength(WIDTHS.length)
   })
 
   it('reports a missing video as an ordinary failure', async () => {

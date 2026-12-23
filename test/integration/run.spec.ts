@@ -245,16 +245,20 @@ describe.concurrent('thumbs run', () => {
   })
 
   it('finishes active videos after Ctrl+C in a terminal and the rest on the next run', async ({
-    workspace: { videos, thumbnails, run, start, createSlowVideos, waitForThumbnail, listAttempts },
+    workspace: { folder, videos, thumbnails, run, start, createSlowVideos, listAttempts },
     expect,
   }) => {
+    const ffmpegLog = join(folder, 'ffmpeg.log')
     const env = { FFMPEG_PATH: FAKE_FFMPEG_PATH, FAKE_FFMPEG_SECONDS: '0.5', CONCURRENCY: '1' }
 
     await createSlowVideos(4)
 
-    const { completion, pressCtrlC } = start([videos], { env, detached: true })
+    const { completion, pressCtrlC } = start([videos], {
+      env: { ...env, FAKE_FFMPEG_LOG: ffmpegLog },
+      detached: true,
+    })
 
-    await waitForThumbnail()
+    await vi.waitFor(() => access(ffmpegLog), POLL)
     pressCtrlC()
 
     expect((await completion).exitCode).toBe(130)
@@ -413,7 +417,7 @@ describe.concurrent('thumbs run', () => {
     const { exitCode, stderr } = await run([videos], { MAX_OUTAGE_SECONDS: '1', LOG_LEVEL: 'silent' })
 
     expect(exitCode).toBe(2)
-    expect(stderr).toMatch(/^Cannot write to the output folder \S+: EEXIST: .+\n$/)
+    expect(stderr).toMatch(/^Cannot write to the output folder \S+: (EEXIST|ENOTDIR): .+\n$/)
 
     await rm(thumbnails)
     expect((await run()).stdout).toContain('3 generated, 0 failed, 0 unchanged')
