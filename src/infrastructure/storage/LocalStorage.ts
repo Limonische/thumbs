@@ -9,14 +9,10 @@ import { hasErrorCode } from '#src/shared/utils/errors'
 const OUTAGE_CODES = ['ENOSPC', 'EDQUOT', 'EIO', 'EROFS', 'ESTALE', 'ENOTCONN']
 
 export default class LocalStorage implements ThumbnailStorageInterface {
-  constructor(private readonly outputDir: string) {}
-
-  public get location() {
-    return this.outputDir
-  }
+  constructor(public readonly location: string) {}
 
   public async store(key: string, filePath: string) {
-    const targetPath = this.getPath(key)
+    const targetPath = join(this.location, key)
     const temporaryPath = join(dirname(targetPath), `.thumbs-${randomUUID()}.tmp`)
 
     await this.detectOutage(async () => {
@@ -33,9 +29,9 @@ export default class LocalStorage implements ThumbnailStorageInterface {
   }
 
   public async exists(key: string) {
-    return await this.detectOutage(async () => {
+    return this.detectOutage(async () => {
       try {
-        await access(this.getPath(key))
+        await access(join(this.location, key))
 
         return true
       } catch (error) {
@@ -47,11 +43,7 @@ export default class LocalStorage implements ThumbnailStorageInterface {
   }
 
   public async delete(key: string) {
-    await this.detectOutage(() => rm(this.getPath(key), { force: true }))
-  }
-
-  private getPath(key: string) {
-    return join(this.outputDir, key)
+    await this.detectOutage(() => rm(join(this.location, key), { force: true }))
   }
 
   private async detectOutage<T>(operation: () => Promise<T>) {
@@ -59,7 +51,7 @@ export default class LocalStorage implements ThumbnailStorageInterface {
       return await operation()
     } catch (error) {
       if (hasErrorCode(error, OUTAGE_CODES) || !(await this.isUsable())) {
-        throw new UnavailableException(`Cannot write to the output folder ${this.outputDir}`, { cause: error })
+        throw new UnavailableException(`Cannot write to the output folder ${this.location}`, { cause: error })
       }
 
       throw error
@@ -68,8 +60,8 @@ export default class LocalStorage implements ThumbnailStorageInterface {
 
   private async isUsable() {
     try {
-      await mkdir(this.outputDir, { recursive: true })
-      await access(this.outputDir, constants.W_OK)
+      await mkdir(this.location, { recursive: true })
+      await access(this.location, constants.W_OK)
 
       return true
     } catch {

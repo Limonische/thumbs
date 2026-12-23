@@ -70,9 +70,11 @@ export default class ThumbnailService {
 
   private async processOnce(job: ThumbnailJob, context: AttemptContext): Promise<JobResult> {
     const { videos, crashes, outages } = this.dependencies
-    const unfinishedAttempts = await outages.run(() => videos.getUnfinishedAttempts(job), context.signal)
+    const video = await outages.run(() => videos.findByJob(job), context.signal)
 
-    if (unfinishedAttempts === null) return { result: AttemptResult.SUPERSEDED, isFinal: true }
+    if (!video) return { result: AttemptResult.SUPERSEDED, isFinal: true }
+
+    const { unfinishedAttempts } = video
 
     if (crashes.isLimitReached(unfinishedAttempts)) {
       const message = `the worker stopped ${unfinishedAttempts} times while processing this video`
@@ -82,7 +84,7 @@ export default class ThumbnailService {
       return { result: AttemptResult.FAILED, isFinal: true }
     }
 
-    return await crashes.run(unfinishedAttempts, () => this.attempt(job, context), context.signal)
+    return crashes.run(unfinishedAttempts, () => this.attempt(job, context), context.signal)
   }
 
   private async attempt(job: ThumbnailJob, context: AttemptContext): Promise<JobResult> {
@@ -98,7 +100,7 @@ export default class ThumbnailService {
 
       return { result: outcome.result, isFinal: true }
     } catch (error) {
-      return await this.recordFailure(attempt, toError(error), context)
+      return this.recordFailure(attempt, toError(error), context)
     }
   }
 

@@ -91,7 +91,7 @@ export default class DatabaseLock {
 
   // Renaming a folder onto one with content fails on every file system, so only one process can succeed.
   private async createFolder(path: string) {
-    const temporaryPath = this.createTemporaryPath()
+    const temporaryPath = `${this.path}-${randomUUID()}`
 
     await mkdir(temporaryPath)
     await writeFile(join(temporaryPath, OWNER_FILE), JSON.stringify(this.owner))
@@ -111,13 +111,9 @@ export default class DatabaseLock {
 
   // Deleting the folder in place could also delete the lock of a process that takes it at the same moment.
   private async removeFolder(path: string) {
-    const temporaryPath = this.createTemporaryPath()
+    const temporaryPath = `${this.path}-${randomUUID()}`
 
     await rename(path, temporaryPath)
     await rm(temporaryPath, { recursive: true })
-  }
-
-  private createTemporaryPath() {
-    return `${this.path}-${randomUUID()}`
   }
 }

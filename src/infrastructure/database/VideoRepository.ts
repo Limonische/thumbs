@@ -91,12 +91,10 @@ export default class VideoRepository extends DatabaseRepository {
     )
   }
 
-  public async getUnfinishedAttempts(job: ThumbnailJob) {
-    const [video] = await this.query(database =>
-      database.select({ unfinishedAttempts: videos.unfinishedAttempts }).from(videos).where(matchesJob(job)),
-    )
+  public async findByJob(job: ThumbnailJob): Promise<VideoRecord | null> {
+    const [video] = await this.query(database => database.select().from(videos).where(matchesJob(job)))
 
-    return video?.unfinishedAttempts ?? null
+    return video ?? null
   }
 
   public async fail(job: ThumbnailJob, error: string) {
@@ -138,7 +136,7 @@ export default class VideoRepository extends DatabaseRepository {
       or(isNull(attempts.result), inArray(attempts.result, [AttemptResult.FAILED, AttemptResult.TIMED_OUT])),
     )
 
-    return await this.query(database =>
+    return this.query(database =>
       database
         .select({
           path: videos.path,
@@ -162,8 +160,10 @@ export default class VideoRepository extends DatabaseRepository {
     return { missing: counts?.missing ?? 0, total: counts?.total ?? 0 }
   }
 
-  public async listRemovable(missingBefore: Date): Promise<VideoRecord[]> {
-    return await this.query(database =>
+  public async listRemovable(retentionDays: number): Promise<VideoRecord[]> {
+    const missingBefore = sql`now() - make_interval(days => ${retentionDays})`
+
+    return this.query(database =>
       database.select().from(videos).where(lt(videos.missingSince, missingBefore)).orderBy(videos.path),
     )
   }
@@ -208,7 +208,7 @@ export default class VideoRepository extends DatabaseRepository {
 
     const isChanged = sql`(${videos.size}, ${videos.modifiedAt}) is distinct from (excluded."size", excluded."modifiedAt")`
 
-    return await this.query(database =>
+    return this.query(database =>
       database
         .insert(videos)
         .values(files.map(({ path, size, modifiedAt }) => ({ path, size, modifiedAt })))

@@ -26,7 +26,7 @@ export default class AttemptRepository extends DatabaseRepository {
   public async start(job: ThumbnailJob): Promise<StartedAttempt | null> {
     const keys = job.widths.map(width => createThumbnailKey(job.path, width))
 
-    return await this.query(database =>
+    return this.query(database =>
       database.transaction(async transaction => {
         const [video] = await transaction
           .update(videos)

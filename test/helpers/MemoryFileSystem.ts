@@ -61,7 +61,7 @@ export default class MemoryFileSystem implements FileSystemInterface {
   }
 
   private async respond(path: string) {
-    await (this.frozenPaths.has(path) ? new Promise(() => undefined) : Promise.resolve())
+    if (this.frozenPaths.has(path)) await new Promise(() => undefined)
   }
 
   private getEntries(folder: string) {

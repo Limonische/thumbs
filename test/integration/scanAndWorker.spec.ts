@@ -57,7 +57,7 @@ const createWorkspace = async () => {
     scan: async (env?: Record<string, string>) => {
       expect(await run('migrate')).toMatchObject({ exitCode: 0 })
 
-      return await run('scan', env)
+      return run('scan', env)
     },
     startWorker: (env: Record<string, string> = {}) => {
       const worker = startCli(['worker'], { cwd: folder, env: { ...environment, ...env } })

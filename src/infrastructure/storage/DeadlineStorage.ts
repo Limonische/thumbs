@@ -19,7 +19,7 @@ export default class DeadlineStorage implements ThumbnailStorageInterface {
   }
 
   public async exists(key: string) {
-    return await this.run(key, () => this.storage.exists(key))
+    return this.run(key, () => this.storage.exists(key))
   }
 
   public async delete(key: string) {

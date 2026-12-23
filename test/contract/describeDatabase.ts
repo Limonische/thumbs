@@ -66,7 +66,7 @@ export const describeDatabase = (name: string, createDatabase: () => Promise<Tes
     const startNextScan = async () => {
       await sleep(5)
 
-      return await videoRepository.currentTime()
+      return videoRepository.currentTime()
     }
 
     describe('VideoRepository', () => {
@@ -191,6 +191,21 @@ export const describeDatabase = (name: string, createDatabase: () => Promise<Tes
         expect((await find('b.mp4')).missingSince).toBeNull()
       })
 
+      it('lists videos as removable once they have been missing for long enough', async () => {
+        const setMissingSince = async (path: string, hoursAgo: number) => {
+          await connection.database
+            .update(videos)
+            .set({ missingSince: sql`now() - make_interval(hours => ${hoursAgo})` })
+            .where(eq(videos.path, path))
+        }
+
+        await videoRepository.record(['a.mp4', 'b.mp4', 'c.mp4'].map(path => ({ ...file, path })))
+        await setMissingSince('b.mp4', 7 * 24 - 2)
+        await setMissingSince('c.mp4', 7 * 24 + 2)
+
+        expect((await videoRepository.listRemovable(7)).map(({ path }) => path)).toEqual(['c.mp4'])
+      })
+
       it('protects only what is inside an unreadable path', async () => {
         const paths = ['trips/a.mp4', 'trips-2/a.mp4', '100%_done/a.mp4', '100x-done/a.mp4', 'single.mp4']
 
@@ -292,7 +307,7 @@ export const describeDatabase = (name: string, createDatabase: () => Promise<Tes
         await attemptRepository.start(job)
         await attemptRepository.start(job)
 
-        expect(await videoRepository.getUnfinishedAttempts(job)).toBe(2)
+        expect(await videoRepository.findByJob(job)).toMatchObject({ unfinishedAttempts: 2 })
       })
 
       it.each(Object.values(AttemptResult))('resets the count after a result of %s', async result => {
@@ -306,7 +321,7 @@ export const describeDatabase = (name: string, createDatabase: () => Promise<Tes
 
         const [, finished] = await connection.database.select().from(attempts).orderBy(attempts.id)
 
-        expect(await videoRepository.getUnfinishedAttempts(job)).toBe(0)
+        expect(await videoRepository.findByJob(job)).toMatchObject({ unfinishedAttempts: 0 })
         expect(finished).toMatchObject({ result, errorOutput: 'details', size: 100, modifiedAt: 1_000 })
         expect(finished?.durationMs).toBeGreaterThanOrEqual(0)
       })
@@ -361,7 +376,7 @@ export const describeDatabase = (name: string, createDatabase: () => Promise<Tes
         await recordOne({ size: 101 })
 
         expect(await attemptRepository.start(outdatedJob)).toBeNull()
-        expect(await videoRepository.getUnfinishedAttempts(outdatedJob)).toBeNull()
+        expect(await videoRepository.findByJob(outdatedJob)).toBeNull()
         expect((await find()).unfinishedAttempts).toBe(0)
       })
 

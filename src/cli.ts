@@ -4,15 +4,11 @@ import { loadEnvFile } from 'node:process'
 
 import { hasErrorCode } from '#src/shared/utils/errors'
 
-const loadEnvironmentFile = () => {
-  try {
-    loadEnvFile()
-  } catch (error) {
-    if (!hasErrorCode(error, ['ENOENT'])) throw error
-  }
+try {
+  loadEnvFile()
+} catch (error) {
+  if (!hasErrorCode(error, ['ENOENT'])) throw error
 }
-
-loadEnvironmentFile()
 
 process.env.UV_THREADPOOL_SIZE ??= '64'
 

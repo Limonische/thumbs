@@ -29,9 +29,9 @@ export default class OutageGuard {
   }
 
   public async assertAvailable() {
-    await Promise.resolve()
+    const [error] = this.ongoing
 
-    for (const error of this.ongoing) throw error
+    if (error) throw error
   }
 
   public async run<T>(operation: () => Promise<T>, signal: AbortSignal) {
@@ -42,7 +42,7 @@ export default class OutageGuard {
     } catch (error) {
       if (!(error instanceof UnavailableException)) throw error
 
-      return await this.waitForRecovery(attempt, error, signal)
+      return this.waitForRecovery(attempt, error, signal)
     }
   }
 
@@ -55,7 +55,7 @@ export default class OutageGuard {
       if (!(await settlesWithin(running, this.options.interruptGraceMs))) throw interruption
     }
 
-    return await running
+    return running
   }
 
   private async waitForRecovery<T>(operation: () => Promise<T>, firstError: UnavailableException, signal: AbortSignal) {

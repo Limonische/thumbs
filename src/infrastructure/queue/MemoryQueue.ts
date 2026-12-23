@@ -47,12 +47,10 @@ export default class MemoryQueue implements JobProducerInterface, JobConsumerInt
     }
 
     this.startWaitingJobs()
-
-    await Promise.resolve()
   }
 
   public async countWaiting() {
-    return await Promise.resolve(this.waiting.length + this.retryTimers.size)
+    return this.waiting.length + this.retryTimers.size
   }
 
   public async close() {
@@ -103,7 +101,7 @@ export default class MemoryQueue implements JobProducerInterface, JobConsumerInt
   }
 
   private async run(queuedJob: QueuedJob, processJob: ProcessJob) {
-    const { job, attempt } = queuedJob
+    const { id, job, attempt } = queuedJob
     const isLastAttempt = attempt >= this.options.maxAttempts
 
     try {
@@ -118,7 +116,9 @@ export default class MemoryQueue implements JobProducerInterface, JobConsumerInt
       }
     }
 
-    this.forget(queuedJob)
+    this.knownIds.delete(id)
+
+    if (!this.knownIds.size) this.notifyIdleListeners()
   }
 
   private scheduleRetry(queuedJob: QueuedJob) {
@@ -133,12 +133,6 @@ export default class MemoryQueue implements JobProducerInterface, JobConsumerInt
     }, delayMs)
 
     this.retryTimers.add(timer)
-  }
-
-  private forget({ id }: QueuedJob) {
-    this.knownIds.delete(id)
-
-    if (!this.knownIds.size) this.notifyIdleListeners()
   }
 
   private notifyIdleListeners() {

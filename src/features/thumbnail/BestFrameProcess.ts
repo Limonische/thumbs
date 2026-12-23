@@ -44,20 +44,20 @@ export default class BestFrameProcess implements ThumbnailProcessInterface {
   }
 
   public async waitForCompletion() {
-    return await this.completion
+    return this.completion
   }
 
   public getStderr() {
-    return this.current.getStderr()
+    return this.current.stderr
   }
 
   private async createImages(probe: FfmpegProcess) {
-    await probe.waitForCompletion()
+    await probe.completion
 
-    const durationSeconds = Number.parseFloat(probe.getStdout())
+    const durationSeconds = Number.parseFloat(probe.stdout)
     const bestFrame = Number.isNaN(durationSeconds) ? null : await this.findBestFrame(durationSeconds)
 
-    if (!bestFrame || this.isKilled) return await this.run(createFallbackParameters(this.videoPath, this.images))
+    if (!bestFrame || this.isKilled) return this.run(createFallbackParameters(this.videoPath, this.images))
 
     for (const { path } of this.images) await rename(this.getFramePath(path, bestFrame.startSeconds), path)
 
@@ -92,7 +92,7 @@ export default class BestFrameProcess implements ThumbnailProcessInterface {
 
     if ((await this.run(parameters)) !== 0) return null
 
-    const statistics = parseFrameStatistics(this.current.getStdout())
+    const statistics = parseFrameStatistics(this.current.stdout)
 
     return statistics && { startSeconds, score: scoreFrame(statistics) }
   }
@@ -106,7 +106,7 @@ export default class BestFrameProcess implements ThumbnailProcessInterface {
 
     this.current = new FfmpegProcess(this.paths.ffmpegPath, parameters)
 
-    return await this.current.waitForCompletion()
+    return this.current.completion
   }
 }
 

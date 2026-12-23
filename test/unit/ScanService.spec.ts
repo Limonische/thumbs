@@ -52,7 +52,7 @@ describe('ScanService', () => {
       { batchSize: 500, maxWaiting: 10_000, pollMs: 5 },
     )
 
-    return await service.scan({ sourceDir: '/videos', widths, verify, signal })
+    return service.scan({ sourceDir: '/videos', widths, verify, signal })
   }
 
   const setStatus = async (status: VideoStatus) => {

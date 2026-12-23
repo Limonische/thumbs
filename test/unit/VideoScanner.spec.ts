@@ -19,7 +19,7 @@ describe('VideoScanner', () => {
     scanner: VideoScanner,
     onUnreadable: (path: string, error: unknown) => void = vi.fn(),
     signal = new AbortController().signal,
-  ) => await Array.fromAsync(scanner.walk('/videos', { onUnreadable, signal }))
+  ) => Array.fromAsync(scanner.walk('/videos', { onUnreadable, signal }))
 
   const collectPaths = async (...parameters: Parameters<typeof collect>) =>
     (await collect(...parameters)).map(({ path }) => path).sort()
@@ -116,7 +116,6 @@ describe('VideoScanner', () => {
     fileSystem.addFile('/videos/a/notes.txt')
     fileSystem.addFile('/videos/b/notes.txt')
     vi.spyOn(fileSystem, 'listDirectory').mockImplementationOnce(async function* () {
-      await Promise.resolve()
       yield { name: 'a', path: '/videos/a', kind: 'directory' }
       controller.abort(new InterruptedException())
       yield { name: 'b', path: '/videos/b', kind: 'directory' }
@@ -132,7 +131,6 @@ describe('VideoScanner', () => {
     const listedPaths: string[] = []
 
     vi.spyOn(fileSystem, 'listDirectory').mockImplementation(async function* (path) {
-      await Promise.resolve()
       listedPaths.push(path)
 
       if (path === '/videos/a') controller.abort(new InterruptedException())
@@ -153,7 +151,6 @@ describe('VideoScanner', () => {
 
     fileSystem.addFile('/videos/a/1.mp4')
     vi.spyOn(fileSystem, 'listDirectory').mockImplementationOnce(async function* () {
-      await Promise.resolve()
       controller.abort(new InterruptedException())
       yield* []
       throw new Error('input/output error')
@@ -205,7 +202,7 @@ describe('VideoScanner', () => {
       vi.spyOn(fileSystem, 'getFileInfo').mockImplementation(async path => {
         await new Promise<void>(resolve => releases.push(resolve))
 
-        return await getFileInfo(path)
+        return getFileInfo(path)
       })
 
       return releases
@@ -253,8 +250,6 @@ describe('VideoScanner', () => {
 
       fileSystem.addFile('/videos/trips/a.mp4')
       vi.spyOn(fileSystem, 'listDirectory').mockImplementation(async function* (path) {
-        await Promise.resolve()
-
         if (path === '/videos') {
           yield { name: 'trips', path: '/videos/trips', kind: 'directory' }
 

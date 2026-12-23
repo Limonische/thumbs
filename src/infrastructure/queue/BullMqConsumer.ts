@@ -66,15 +66,14 @@ export default class BullMqConsumer implements JobConsumerInterface {
     await worker.pause(true)
 
     const activeJobs = Promise.allSettled(this.active)
-    const isFinished = (await settlesWithin(activeJobs, deadlineMs)) || (await this.interrupt(activeJobs))
+    let isFinished = await settlesWithin(activeJobs, deadlineMs)
+
+    if (!isFinished) {
+      this.shutdown.abort(new InterruptedException())
+      isFinished = await settlesWithin(activeJobs, INTERRUPTED_JOBS_DEADLINE_MS)
+    }
 
     await settlesWithin(worker.close(!isFinished), CLOSE_DEADLINE_MS)
-  }
-
-  private async interrupt(activeJobs: Promise<unknown>) {
-    this.shutdown.abort(new InterruptedException())
-
-    return await settlesWithin(activeJobs, INTERRUPTED_JOBS_DEADLINE_MS)
   }
 
   private async run(job: Job<ThumbnailJob>, token: string | undefined, processJob: ProcessJob) {

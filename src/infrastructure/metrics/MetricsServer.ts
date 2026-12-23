@@ -72,7 +72,7 @@ export default class MetricsServer {
 
   private async sendReadiness(response: ServerResponse) {
     const results = await Promise.all(Object.entries(this.checks).map(([name, check]) => this.findProblem(name, check)))
-    const problems = Object.fromEntries(results.filter(result => result !== null))
+    const problems = Object.fromEntries(results.filter(result => !!result))
     const isReady = !Object.keys(problems).length
 
     this.sendJson(response, isReady ? 200 : 503, { status: isReady ? 'ready' : 'not ready', problems })

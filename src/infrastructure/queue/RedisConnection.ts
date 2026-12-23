@@ -23,10 +23,14 @@ export default class RedisConnection {
   ) {
     this.client = new Redis(redisUrl, options)
     this.client.on('error', error => {
-      this.reportLoss(error)
+      if (!this.isLost) this.logger?.warn({ error }, 'Cannot reach Redis')
+
+      this.isLost = true
     })
     this.client.on('ready', () => {
-      this.reportRecovery()
+      if (this.isLost) this.logger?.info('Connected to Redis again')
+
+      this.isLost = false
     })
   }
 
@@ -55,18 +59,6 @@ export default class RedisConnection {
 
   public readonly reportQueueError = (error: Error) => {
     if (this.client.status === 'ready') this.logger?.warn({ error }, 'The queue reported an error')
-  }
-
-  private reportLoss(error: Error) {
-    if (!this.isLost) this.logger?.warn({ error }, 'Cannot reach Redis')
-
-    this.isLost = true
-  }
-
-  private reportRecovery() {
-    if (this.isLost) this.logger?.info('Connected to Redis again')
-
-    this.isLost = false
   }
 }
 

@@ -10,11 +10,9 @@ const WRONG_SETTING_CODES = /^(28\w{3}|3D000)$/
 
 const getCauses = (error: unknown): Error[] => (error instanceof Error ? [error, ...getCauses(error.cause)] : [])
 
-const getCode = (error: Error) => ('code' in error ? String(error.code) : '')
-
 export const toDatabaseError = (error: unknown) => {
   for (const cause of getCauses(error)) {
-    const code = getCode(cause)
+    const code = 'code' in cause ? String(cause.code) : ''
 
     if (OUTAGE_CODES.test(code) || OUTAGE_MESSAGES.test(cause.message)) {
       return new UnavailableException('The database is unavailable', { cause })

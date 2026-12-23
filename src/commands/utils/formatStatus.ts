@@ -18,7 +18,7 @@ export const formatStatus = ({ done, pending, failed }: Record<`${VideoStatus}`,
   )
   const hiddenCount = failed - failures.length
 
-  return [summary, ...lines, ...(hiddenCount > 0 ? [`  and ${hiddenCount.toLocaleString('en-US')} more`] : [])].join(
-    '\n',
-  )
+  if (hiddenCount > 0) lines.push(`  and ${hiddenCount.toLocaleString('en-US')} more`)
+
+  return [summary, ...lines].join('\n')
 }

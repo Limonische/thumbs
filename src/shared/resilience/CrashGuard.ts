@@ -14,6 +14,6 @@ export default class CrashGuard {
   public async run<T>(crashes: number, task: () => Promise<T>, signal: AbortSignal) {
     const isLastTry = crashes === this.maxCrashes - 1
 
-    return isLastTry ? await this.lock.runExclusive(task, signal) : await this.lock.runShared(task, signal)
+    return isLastTry ? this.lock.runExclusive(task, signal) : this.lock.runShared(task, signal)
   }
 }

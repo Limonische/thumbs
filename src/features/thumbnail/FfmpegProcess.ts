@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 
-import type ThumbnailProcessInterface from '#src/features/thumbnail/ThumbnailProcessInterface'
 import ConfigurationException from '#src/shared/exceptions/ConfigurationException'
 
 const MAX_OUTPUT_LENGTH = 4_096
@@ -13,11 +12,12 @@ export type FfmpegPaths = {
   ffprobePath: string
 }
 
-export default class FfmpegProcess implements ThumbnailProcessInterface {
+export default class FfmpegProcess {
+  public readonly completion: Promise<number>
+  public stdout = ''
+  public stderr = ''
+
   private readonly process: ChildProcess
-  private readonly completion: Promise<number>
-  private stdout = ''
-  private stderr = ''
 
   constructor(executablePath: string, parameters: string[]) {
     // Without "detached", Ctrl+C in a terminal also stops ffmpeg, and the active videos would count as failed.
@@ -40,22 +40,10 @@ export default class FfmpegProcess implements ThumbnailProcessInterface {
   public kill() {
     this.process.kill('SIGKILL')
   }
-
-  public async waitForCompletion() {
-    return await this.completion
-  }
-
-  public getStdout() {
-    return this.stdout
-  }
-
-  public getStderr() {
-    return this.stderr
-  }
 }
 
 const assertExecutable = async (name: string, path: string, setting: string) => {
-  const exitCode = await new FfmpegProcess(path, ['-version']).waitForCompletion().catch(() => null)
+  const exitCode = await new FfmpegProcess(path, ['-version']).completion.catch(() => null)
 
   if (exitCode !== 0) throw new ConfigurationException(`Cannot run ${name} at "${path}". Install it, or set ${setting}`)
 }

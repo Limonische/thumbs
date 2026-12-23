@@ -23,6 +23,6 @@ export default class DeadlineFileSystem implements FileSystemInterface {
   }
 
   public async getFileInfo(path: string) {
-    return await this.stuck.runWithin(this.deadlineMs, path, () => this.fileSystem.getFileInfo(path))
+    return this.stuck.runWithin(this.deadlineMs, path, () => this.fileSystem.getFileInfo(path))
   }
 }

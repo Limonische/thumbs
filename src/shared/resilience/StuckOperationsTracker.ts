@@ -31,13 +31,15 @@ export default class StuckOperationsTracker {
   }
 
   public async runWithin<T>(deadlineMs: number, path: string, operation: () => Promise<T>) {
-    if (this.isLimitReached || this.isStuck(path)) {
+    const isPathStuck = [...this.stuck.values()].includes(path)
+
+    if (this.isLimitReached || isPathStuck) {
       throw new StuckOperationException(`${path} was not accessed, because earlier operations are still stuck`)
     }
 
     const running = this.countUntilSettled(operation())
 
-    if (await settlesWithin(running, deadlineMs)) return await running
+    if (await settlesWithin(running, deadlineMs)) return running
 
     this.track(running, path)
 
@@ -45,13 +47,7 @@ export default class StuckOperationsTracker {
   }
 
   public async assertAvailable() {
-    await Promise.resolve()
-
     if (this.isLimitReached) throw new UnavailableException(`${this.count} operations are stuck`)
-  }
-
-  private isStuck(path: string) {
-    return [...this.stuck.values()].includes(path)
   }
 
   private async countUntilSettled<T>(operation: Promise<T>) {

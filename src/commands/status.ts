@@ -24,9 +24,12 @@ const showStatus = (flags: ConfigFlags) => async () => {
   }
 }
 
-export const registerStatusCommand = (program: Command) =>
-  addDataOption(program.command('status').description('show progress and recent failures')).action(
-    async (flags: ConfigFlags) => {
-      await executeCommand(showStatus(flags))
-    },
-  )
+export const registerStatusCommand = (program: Command) => {
+  const command = program.command('status').description('show progress and recent failures')
+
+  addDataOption(command)
+
+  command.action(async (flags: ConfigFlags) => {
+    await executeCommand(showStatus(flags))
+  })
+}

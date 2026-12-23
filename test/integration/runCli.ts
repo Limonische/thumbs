@@ -37,5 +37,4 @@ export const startCli = (parameters: string[], { cwd, env, detached }: CliOption
   return { process, output, completion, pressCtrlC }
 }
 
-export const runCli = async (parameters: string[], options: CliOptions) =>
-  await startCli(parameters, options).completion
+export const runCli = async (parameters: string[], options: CliOptions) => startCli(parameters, options).completion

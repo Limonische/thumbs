@@ -30,7 +30,7 @@ export default class FakeThumbnailProcess implements ThumbnailProcessInterface {
   }
 
   public async waitForCompletion() {
-    return await this.completion.promise
+    return this.completion.promise
   }
 
   public getStderr() {
@@ -71,6 +71,6 @@ export class FakeProcessStarter {
   }
 
   public async waitForStart() {
-    return await this.firstStart.promise
+    return this.firstStart.promise
   }
 }

@@ -19,8 +19,6 @@ export type PruneSummary = {
   total: number
 }
 
-const DAY_MS = 24 * 60 * 60 * 1_000
-
 export type PruneServiceDependencies = {
   videos: VideoRepository
   storage: ThumbnailStorageInterface
@@ -54,7 +52,8 @@ export default class PruneService {
     await sourceFolder.assertAvailable()
 
     const { missing, total } = await videos.countMissing()
-    const { removable, storedElsewhere } = await this.findThumbnails(await this.listRemovable(), signal)
+    const candidates = await videos.listRemovable(this.options.retentionDays)
+    const { removable, storedElsewhere } = await this.findThumbnails(candidates, signal)
     const summary: PruneSummary = {
       removable: removable.map(({ path }) => path),
       storedElsewhere,
@@ -81,13 +80,6 @@ export default class PruneService {
     }
 
     return summary
-  }
-
-  private async listRemovable() {
-    const { videos } = this.dependencies
-    const now = await videos.currentTime()
-
-    return await videos.listRemovable(new Date(now.getTime() - this.options.retentionDays * DAY_MS))
   }
 
   private async findThumbnails(videos: VideoRecord[], signal: AbortSignal) {

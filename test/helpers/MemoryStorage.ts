@@ -20,13 +20,12 @@ export default class MemoryStorage implements ThumbnailStorageInterface {
   public async exists(key: string) {
     this.throwPendingError()
 
-    return await Promise.resolve(this.files.has(key))
+    return this.files.has(key)
   }
 
   public async delete(key: string) {
     this.throwPendingError()
     this.files.delete(key)
-    await Promise.resolve()
   }
 
   private throwPendingError() {

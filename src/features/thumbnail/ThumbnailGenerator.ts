@@ -66,9 +66,9 @@ export default class ThumbnailGenerator {
     if (exitCode !== 0) throw this.createFailure(exitCode, errorOutput)
 
     for (const { path } of images) {
-      if (!(await this.hasContent(path))) {
-        throw new GenerationFailedException('ffmpeg did not produce an image', errorOutput)
-      }
+      const image = await stat(path).catch(() => null)
+
+      if (!image?.size) throw new GenerationFailedException('ffmpeg did not produce an image', errorOutput)
     }
   }
 
@@ -110,13 +110,5 @@ export default class ThumbnailGenerator {
     if (permanentError) return new UnusableVideoException(permanentError, errorOutput)
 
     return new GenerationFailedException(getLastLine(errorOutput) || `ffmpeg exited with code ${exitCode}`, errorOutput)
-  }
-
-  private async hasContent(filePath: string) {
-    try {
-      return (await stat(filePath)).size > 0
-    } catch {
-      return false
-    }
   }
 }

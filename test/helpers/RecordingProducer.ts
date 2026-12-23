@@ -13,15 +13,14 @@ export default class RecordingProducer implements JobProducerInterface {
   }
 
   public async enqueue(jobs: ThumbnailJob[]) {
-    await Promise.resolve()
     this.batches.push(jobs)
   }
 
   public async countWaiting() {
-    return await Promise.resolve(this.waiting)
+    return this.waiting
   }
 
   public async close() {
-    await Promise.resolve()
+    return
   }
 }

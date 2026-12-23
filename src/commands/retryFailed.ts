@@ -22,9 +22,12 @@ const retryFailed = (flags: ConfigFlags) => async () => {
   }
 }
 
-export const registerRetryFailedCommand = (program: Command) =>
-  addDataOption(program.command('retry-failed').description('try failed videos again on the next scan')).action(
-    async (flags: ConfigFlags) => {
-      await executeCommand(retryFailed(flags))
-    },
-  )
+export const registerRetryFailedCommand = (program: Command) => {
+  const command = program.command('retry-failed').description('try failed videos again on the next scan')
+
+  addDataOption(command)
+
+  command.action(async (flags: ConfigFlags) => {
+    await executeCommand(retryFailed(flags))
+  })
+}

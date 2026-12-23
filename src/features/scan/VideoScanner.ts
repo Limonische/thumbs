@@ -61,7 +61,7 @@ export default class VideoScanner {
   private async *listVideos(sourceDir: string, { onUnreadable, signal }: WalkOptions) {
     const folders = [sourceDir]
 
-    for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
+    for (let folder = folders.pop(); folder; folder = folders.pop()) {
       signal.throwIfAborted()
 
       const subfolders: string[] = []
@@ -70,7 +70,7 @@ export default class VideoScanner {
         for await (const entry of this.fileSystem.listDirectory(folder)) {
           signal.throwIfAborted()
 
-          if (this.isFolderToWalk(entry)) subfolders.push(entry.path)
+          if (entry.kind === 'directory' && !this.excludedPaths.has(entry.path)) subfolders.push(entry.path)
 
           if (this.isVideo(entry)) yield entry.path
         }
@@ -86,10 +86,6 @@ export default class VideoScanner {
     }
   }
 
-  private isFolderToWalk({ kind, path }: DirectoryEntry) {
-    return kind === 'directory' && !this.excludedPaths.has(path)
-  }
-
   private isVideo({ kind, name }: DirectoryEntry) {
     return (
       kind === 'file' && !name.startsWith(MACOS_COMPANION_PREFIX) && this.extensions.has(extname(name).toLowerCase())
@@ -102,7 +98,7 @@ export default class VideoScanner {
 
       if (!info && path.includes(REPLACEMENT_CHARACTER)) throw new Error('The file name is not valid UTF-8')
 
-      return info && this.createVideo(info, sourceDir)
+      return info && this.createVideo(relative(sourceDir, path), info)
     } catch (error) {
       onUnreadable(relative(sourceDir, path), error)
 
@@ -110,18 +106,9 @@ export default class VideoScanner {
     }
   }
 
-  private createVideo({ path, size, modifiedAt }: FileInfo, sourceDir: string): ScannedVideo {
-    return {
-      path: relative(sourceDir, path),
-      size,
-      modifiedAt,
-      isSettling: this.isSettling(modifiedAt),
-    }
-  }
-
-  private isSettling(modifiedAt: number) {
+  private createVideo(path: string, { size, modifiedAt }: FileInfo): ScannedVideo {
     const age = Date.now() - modifiedAt
 
-    return age >= 0 && age < this.options.settleMs
+    return { path, size, modifiedAt, isSettling: age >= 0 && age < this.options.settleMs }
   }
 }

@@ -54,7 +54,7 @@ export default class S3Storage implements ThumbnailStorageInterface {
   }
 
   public async exists(key: string) {
-    return await this.detectOutage(async () => {
+    return this.detectOutage(async () => {
       try {
         await this.client.send(new HeadObjectCommand(this.getLocation(key)))
 

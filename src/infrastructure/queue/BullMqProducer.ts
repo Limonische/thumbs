@@ -46,7 +46,7 @@ export default class BullMqProducer implements JobProducerInterface {
   }
 
   public async countWaiting() {
-    return await this.request(() => this.queue.getJobCountByTypes('waiting', 'delayed'))
+    return this.request(() => this.queue.getJobCountByTypes('waiting', 'delayed'))
   }
 
   public async close() {

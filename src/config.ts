@@ -93,7 +93,7 @@ const createConfig = (settings: Settings) => ({
   concurrency: settings.CONCURRENCY,
   timeoutMs: settings.TIMEOUT_SECONDS * 1_000,
   intervalMs: settings.INTERVAL_SECONDS * 1_000,
-  settleMs: settings.SETTLE_SECONDS === undefined ? undefined : settings.SETTLE_SECONDS * 1_000,
+  settleSeconds: settings.SETTLE_SECONDS,
   maxOutageMs: settings.MAX_OUTAGE_SECONDS * 1_000,
   shutdownMs: settings.SHUTDOWN_SECONDS * 1_000,
   jobLockMs: settings.JOB_LOCK_SECONDS * 1_000,
@@ -125,10 +125,11 @@ export const requireSourceDir = ({ sourceDir }: AppConfig) => {
 }
 
 export const requireDatabaseUrl = ({ databaseUrl }: AppConfig) => {
-  if (!databaseUrl)
+  if (!databaseUrl) {
     throw new ConfigurationException(
       'Set DATABASE_URL to a Postgres database, or use "thumbs run", which works without',
     )
+  }
 
   return databaseUrl
 }
@@ -136,8 +137,9 @@ export const requireDatabaseUrl = ({ databaseUrl }: AppConfig) => {
 export const requireRedisUrl = (config: AppConfig) => {
   requireDatabaseUrl(config)
 
-  if (!config.redisUrl)
+  if (!config.redisUrl) {
     throw new ConfigurationException('Set REDIS_URL, or use "thumbs run", which works without Redis')
+  }
 
   return config.redisUrl
 }

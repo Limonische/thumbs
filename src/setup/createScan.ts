@@ -4,7 +4,7 @@ import type { OpenDatabase } from '#src/infrastructure/database/openDatabase'
 import type JobProducerInterface from '#src/infrastructure/queue/JobProducerInterface'
 import type { Dependencies } from '#src/setup/createDependencies'
 
-const WATCH_SETTLE_MS = 10_000
+const WATCH_SETTLE_SECONDS = 10
 
 export type CreateScanOptions = Dependencies & {
   verify: boolean
@@ -26,10 +26,11 @@ export const createScan = ({
   producer,
   signal,
 }: CreateScanOptions) => {
+  const settleSeconds = config.settleSeconds ?? (watch ? WATCH_SETTLE_SECONDS : 0)
   const scanner = new VideoScanner(fileSystem, {
     extensions: config.extensions,
     excludedPaths: [config.dataDir, ...(config.storage.driver === 'local' ? [config.storage.outputDir] : [])],
-    settleMs: config.settleMs ?? (watch ? WATCH_SETTLE_MS : 0),
+    settleMs: settleSeconds * 1_000,
   })
   const scanService = new ScanService({ scanner, videos: database.videos, producer, storage, logger })
 
