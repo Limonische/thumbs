@@ -70,10 +70,7 @@ const prune = (source: string | undefined, flags: PruneFlags) => async (context:
     const pruneService = new PruneService({ ...dependencies, videos })
     const { apply, force } = flags
 
-    return report(
-      await pruneService.prune({ sourceDir, widths: config.widths, apply, force, signal: context.signal }),
-      apply,
-    )
+    return report(await pruneService.prune({ sourceDir, apply, force, signal: context.signal }), apply)
   } finally {
     await connection.close()
   }

@@ -8,7 +8,7 @@ import ConfigurationException from '#src/shared/exceptions/ConfigurationExceptio
 const VIDEO_EXTENSIONS = ['mp4', 'mov', 'mkv', 'avi', 'webm', 'm4v', 'mpg', 'mpeg', 'wmv', 'flv', 'ts', 'm2ts', '3gp']
 
 const MIN_WIDTH = 16
-const MAX_WIDTH = 7_680
+const MAX_WIDTH = 3_840
 const MAX_CONCURRENCY = 32
 const MAX_TIMER_SECONDS = 2_147_483
 

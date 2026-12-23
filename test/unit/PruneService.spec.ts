@@ -67,7 +67,7 @@ describe('PruneService', () => {
       fileSystem,
       sourceFolder: new SourceFolder(fileSystem, '/videos'),
       logger: silentLogger,
-    }).prune({ sourceDir: '/videos', widths: [320, 640], apply, force, signal })
+    }).prune({ sourceDir: '/videos', apply, force, signal })
 
   it('only lists removable videos unless told to apply', async () => {
     await addVideos(2, 8)
@@ -86,16 +86,15 @@ describe('PruneService', () => {
     expect([...storage.files.keys()]).toEqual(['recent/0.mp4.320.jpg', 'recent/0.mp4.640.jpg'])
   })
 
-  it('also removes images of widths that are no longer used, or that a crash left behind', async () => {
-    await addVideos(2, 8)
-    await connection.database
-      .update(videos)
-      .set({ thumbnailKeys: ['gone/0.mp4.1920.jpg'] })
-      .where(eq(videos.path, 'gone/0.mp4'))
-    storage.files.set('gone/0.mp4.1920.jpg', Buffer.from('image'))
-    await connection.database.update(videos).set({ thumbnailKeys: [] }).where(eq(videos.path, 'gone/1.mp4'))
+  it('removes every image that was ever stored, whatever its width', async () => {
+    await addVideos(1, 8)
+    await connection.database.update(videos).set({
+      thumbnailWidths: [640],
+      thumbnailKeys: ['gone/0.mp4.jpg', 'gone/0.mp4.320.jpg', 'gone/0.mp4.640.jpg', 'gone/0.mp4.1920.jpg'],
+    })
+    for (const key of ['gone/0.mp4.jpg', 'gone/0.mp4.1920.jpg']) storage.files.set(key, Buffer.from('image'))
 
-    expect(await prune()).toMatchObject({ removed: 2 })
+    expect(await prune()).toMatchObject({ removed: 1 })
     expect([...storage.files.keys()]).toEqual([])
   })
 

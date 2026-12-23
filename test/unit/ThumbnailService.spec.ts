@@ -126,7 +126,7 @@ describe('ThumbnailService', () => {
 
     await expect(createService().process(job, createContext())).rejects.toThrow('rejected')
     expect(Object.keys(listStored())).toEqual(['trips/a.mp4.320.jpg'])
-    expect(await findVideo()).toMatchObject({ status: VideoStatus.PENDING, thumbnailWidths: [], thumbnailKeys: [] })
+    expect(await findVideo()).toMatchObject({ status: VideoStatus.PENDING, thumbnailWidths: [] })
 
     await createService().process(job, createContext())
     expect(await findVideo()).toMatchObject({ status: VideoStatus.DONE, thumbnailWidths: [320, 640] })
@@ -324,6 +324,25 @@ describe('ThumbnailService', () => {
     expect(starter.processes).toHaveLength(1)
     expect(await listResults()).toEqual([AttemptResult.SUCCEEDED])
     expect(await findVideo()).toMatchObject({ status: VideoStatus.DONE })
+  })
+
+  it('stops storing when the video is replaced during an outage', async () => {
+    const job = await addVideo()
+    const store = storage.store.bind(storage)
+
+    vi.spyOn(storage, 'store')
+      .mockImplementationOnce(store)
+      .mockImplementationOnce(() => {
+        fileSystem.addFile('/videos/trips/a.mp4', { size: 101 })
+
+        return Promise.reject(new UnavailableException('storage is down'))
+      })
+
+    await createService().process(job, createContext())
+
+    expect(Object.keys(listStored())).toEqual(['trips/a.mp4.320.jpg'])
+    expect(await listResults()).toEqual([AttemptResult.SUPERSEDED])
+    expect(await findVideo()).toMatchObject({ status: VideoStatus.PENDING, thumbnailWidths: [] })
   })
 
   it('waits for a drive that disconnects while ffmpeg runs, without starting ffmpeg until it is back', async () => {

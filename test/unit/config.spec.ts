@@ -80,7 +80,7 @@ describe('loadConfig', () => {
     ['THUMBNAIL_WIDTHS', '0'],
     ['THUMBNAIL_WIDTHS', '640,'],
     ['THUMBNAIL_WIDTHS', '640,wide'],
-    ['THUMBNAIL_WIDTHS', '7681'],
+    ['THUMBNAIL_WIDTHS', '3841'],
     ['CONCURRENCY', '0'],
     ['CONCURRENCY', '33'],
     ['CONCURRENCY', 'many'],

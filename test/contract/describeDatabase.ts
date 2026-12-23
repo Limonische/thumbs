@@ -11,7 +11,6 @@ import SourceMismatchException from '#src/infrastructure/database/SourceMismatch
 import SourceRepository from '#src/infrastructure/database/SourceRepository'
 import VideoRepository from '#src/infrastructure/database/VideoRepository'
 import VideoStatus from '#src/infrastructure/database/VideoStatus'
-import { createThumbnailKey } from '#src/infrastructure/storage/createThumbnailKey'
 import { createJob } from '#test/helpers/createJob'
 import type { TestDatabase } from '#test/helpers/createTestDatabase'
 
@@ -53,21 +52,14 @@ export const describeDatabase = (name: string, createDatabase: () => Promise<Tes
       return video
     }
 
-    const createResult = (path: string, widths: number[]) => ({
-      status: VideoStatus.DONE as const,
-      thumbnailWidths: widths,
-      thumbnailKeys: widths.map(width => createThumbnailKey(path, width)),
-      thumbnailLocation: '/thumbnails',
-    })
-
-    const complete = async (video: VideoRecord, widths = [320, 640]) => {
-      const attempt = await attemptRepository.start(createJob(video))
+    const complete = async (video: VideoRecord, widths = [320, 640], location = '/thumbnails') => {
+      const attempt = await attemptRepository.start(createJob(video, widths))
 
       if (!attempt) throw new Error('The attempt did not start')
 
       await attemptRepository.finish(attempt, {
         result: AttemptResult.SUCCEEDED,
-        video: createResult(video.path, widths),
+        video: { status: VideoStatus.DONE, thumbnailWidths: widths, thumbnailLocation: location },
       })
     }
 
@@ -332,7 +324,16 @@ export const describeDatabase = (name: string, createDatabase: () => Promise<Tes
         })
       })
 
-      it('remembers the widths of the last run, but the files of every run', async () => {
+      it('knows the files of an attempt before they are stored, so that none is lost in a crash', async () => {
+        await attemptRepository.start(createJob(await recordOne(), [320, 640]))
+
+        const { thumbnailWidths, thumbnailKeys } = await find()
+
+        expect(thumbnailWidths).toEqual([])
+        expect(thumbnailKeys.sort()).toEqual(['a.mp4.320.jpg', 'a.mp4.640.jpg'])
+      })
+
+      it('adds the widths of later runs', async () => {
         const video = await recordOne()
 
         await complete(video, [320, 640])
@@ -340,8 +341,18 @@ export const describeDatabase = (name: string, createDatabase: () => Promise<Tes
 
         const { thumbnailWidths, thumbnailKeys } = await find()
 
-        expect(thumbnailWidths).toEqual([640, 960])
+        expect(thumbnailWidths.sort()).toEqual([320, 640, 960])
         expect(thumbnailKeys.sort()).toEqual(['a.mp4.320.jpg', 'a.mp4.640.jpg', 'a.mp4.960.jpg'])
+      })
+
+      it('forgets the widths of an earlier version or another location, but not their files', async () => {
+        await complete(await recordOne(), [320, 640])
+        await complete(await recordOne({ size: 101 }), [960])
+        expect(await find()).toMatchObject({ thumbnailWidths: [960] })
+
+        await complete(await recordOne({ size: 101 }), [1_280], '/elsewhere')
+        expect(await find()).toMatchObject({ thumbnailWidths: [1_280], thumbnailLocation: '/elsewhere' })
+        expect((await find()).thumbnailKeys).toHaveLength(4)
       })
 
       it('does not start or count for an outdated version', async () => {
@@ -362,7 +373,7 @@ export const describeDatabase = (name: string, createDatabase: () => Promise<Tes
         if (attempt) {
           await attemptRepository.finish(attempt, {
             result: AttemptResult.SUCCEEDED,
-            video: createResult('a.mp4', [640]),
+            video: { status: VideoStatus.DONE, thumbnailWidths: [640], thumbnailLocation: '/thumbnails' },
           })
         }
 

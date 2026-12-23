@@ -52,11 +52,11 @@ The job ID is a hash of path, size, modified time and widths, so overlapping sca
 
 ## Processing a video
 
-1. Start an attempt in the database, before the first access to the file, so that a crash while reading it counts too.
+1. Start an attempt in the database, before the first access to the file, so that a crash while reading it counts too. This also notes the names of the files to come, so that `prune` finds them after a crash.
 2. Stop if the file is gone or has changed since it was queued. The next scan handles the new version.
 3. Let ffmpeg write into a temporary folder. Success needs exit code 0 **and** an image in every width that is not empty.
-4. Check the file again, so that a thumbnail of an older version is not stored.
-5. Store the images, then mark the video `done`.
+4. Store the images. Check the video again before each one, so that no image of an older version is stored.
+5. Mark the video `done`.
 
 A job can run twice, for example after a crash between storing and marking. That is safe, because it writes the same images to the same places.
 
@@ -67,8 +67,9 @@ The storage key mirrors the source folder, keeps the extension and adds the widt
 One job creates all widths of a video, because reading the video is the expensive part. For a frame of a 4K video, three widths took 164 ms in one ffmpeg run, one width alone took 159 ms, and three separate runs took 482 ms. It also means that every size shows the same frame.
 
 - **The job carries the widths.** Otherwise, workers with different settings would create different sizes.
-- **`thumbnailWidths`** holds what the last run created. The scan compares it with the setting, without asking the storage.
-- **`thumbnailKeys`** holds every file that was ever stored for the video, so `prune` also removes widths that are no longer used.
+- **`thumbnailWidths`** holds the widths that exist for the current version of the video. The scan compares them with the setting, without asking the storage.
+- **`thumbnailKeys`** holds every file ever created for the video, so `prune` also removes widths that are no longer used.
+- **The queue name contains a version**, `thumbnails-v2-…`, because workers cannot process jobs of the version without widths. The scan queues their videos again.
 - **The key contains the width, not a name like "medium".** Changing a size then creates a new file, instead of leaving old images under a name that promises the new size.
 
 ### Choosing a frame
@@ -147,6 +148,8 @@ PGlite allows one process at a time, so commands take a lock. It is a folder, be
 - A renamed video is processed again, and its old thumbnails stay until `prune`.
 - Removing a width from the setting keeps its files until `prune` removes the video. They are not updated when the video changes.
 - A video smaller than a requested width is enlarged.
+- Large widths need much memory for videos that do not state their duration. For one in 1080p, ffmpeg took 240 MB with the default widths, and 1.1 GB with 3840 as the largest.
+- On a local disk, names of more than 246 bytes fail, because file systems allow 255 and the width and extension are added.
 - A deleted video that was never processed stays `pending` until `prune`.
 - A video whose name is not valid UTF-8 is skipped with a warning.
 - Changing the output location does not move existing thumbnails. `--verify` creates them again in the new one.

@@ -2,6 +2,7 @@ import type { Logger } from 'pino'
 
 import GenerationTimeoutException from '#src/features/thumbnail/GenerationTimeoutException'
 import type ThumbnailGenerator from '#src/features/thumbnail/ThumbnailGenerator'
+import type { ThumbnailImage } from '#src/features/thumbnail/ThumbnailProcessInterface'
 import type AttemptRepository from '#src/infrastructure/database/AttemptRepository'
 import type { AttemptOutcome, StartedAttempt } from '#src/infrastructure/database/AttemptRepository'
 import AttemptResult from '#src/infrastructure/database/AttemptResult'
@@ -109,25 +110,15 @@ export default class ThumbnailService {
     if (!thumbnail) return { result: AttemptResult.SUPERSEDED }
 
     try {
-      if (!(await outages.run(() => this.isCurrent(job), signal))) return { result: AttemptResult.SUPERSEDED }
+      for (const image of thumbnail.images) {
+        const isStored = await outages.run(() => this.storeIfCurrent(job, image), signal)
 
-      const thumbnailKeys: string[] = []
-
-      for (const { width, path } of thumbnail.images) {
-        const key = createThumbnailKey(job.path, width)
-
-        await outages.run(() => storage.store(key, path), signal)
-        thumbnailKeys.push(key)
+        if (!isStored) return { result: AttemptResult.SUPERSEDED }
       }
 
       return {
         result: AttemptResult.SUCCEEDED,
-        video: {
-          status: VideoStatus.DONE,
-          thumbnailWidths: job.widths,
-          thumbnailKeys,
-          thumbnailLocation: storage.location,
-        },
+        video: { status: VideoStatus.DONE, thumbnailWidths: job.widths, thumbnailLocation: storage.location },
       }
     } finally {
       await thumbnail.dispose()
@@ -146,6 +137,14 @@ export default class ThumbnailService {
 
       throw error
     }
+  }
+
+  private async storeIfCurrent(job: ThumbnailJob, { width, path }: ThumbnailImage) {
+    if (!(await this.isCurrent(job))) return false
+
+    await this.dependencies.storage.store(createThumbnailKey(job.path, width), path)
+
+    return true
   }
 
   private async isCurrent(job: ThumbnailJob) {

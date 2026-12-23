@@ -6,6 +6,7 @@ import { attempts, videos } from '#src/infrastructure/database/schema'
 import { matchesJob } from '#src/infrastructure/database/VideoRepository'
 import VideoStatus from '#src/infrastructure/database/VideoStatus'
 import type { ThumbnailJob } from '#src/infrastructure/queue/ThumbnailJob'
+import { createThumbnailKey } from '#src/infrastructure/storage/createThumbnailKey'
 
 export type StartedAttempt = {
   id: number
@@ -17,17 +18,22 @@ export type AttemptOutcome = {
   result: AttemptResult
   errorOutput?: string
   video?:
-    | { status: VideoStatus.DONE; thumbnailWidths: number[]; thumbnailKeys: string[]; thumbnailLocation: string }
+    | { status: VideoStatus.DONE; thumbnailWidths: number[]; thumbnailLocation: string }
     | { status: VideoStatus.FAILED; error: string }
 }
 
 export default class AttemptRepository extends DatabaseRepository {
   public async start(job: ThumbnailJob): Promise<StartedAttempt | null> {
+    const keys = job.widths.map(width => createThumbnailKey(job.path, width))
+
     return await this.query(database =>
       database.transaction(async transaction => {
         const [video] = await transaction
           .update(videos)
-          .set({ unfinishedAttempts: sql`${videos.unfinishedAttempts} + 1` })
+          .set({
+            unfinishedAttempts: sql`${videos.unfinishedAttempts} + 1`,
+            thumbnailKeys: sql`array(select distinct unnest(${videos.thumbnailKeys} || ${sql.param(keys)}::text[]))`,
+          })
           .where(matchesJob(job))
           .returning({ id: videos.id })
 
@@ -66,9 +72,12 @@ export default class AttemptRepository extends DatabaseRepository {
 
     if (video.status === VideoStatus.FAILED) return { status: video.status, lastError: video.error }
 
+    const widths = sql`${sql.param(video.thumbnailWidths)}::integer[]`
+
     return {
       ...video,
-      thumbnailKeys: sql`array(select distinct unnest(${videos.thumbnailKeys} || ${sql.param(video.thumbnailKeys)}::text[]))`,
+      thumbnailWidths: sql`case when ${videos.thumbnailLocation} = ${video.thumbnailLocation}
+        then array(select distinct unnest(${videos.thumbnailWidths} || ${widths})) else ${widths} end`,
       lastError: null,
     }
   }

@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 
 import type { StartedRedisContainer } from '@testcontainers/redis'
+import { Queue } from 'bullmq'
 import { Redis } from 'ioredis'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -57,6 +58,28 @@ describe('BullMQ', () => {
         await producer.close()
       },
     })
+  })
+
+  it('ignores jobs of the version without widths', async () => {
+    const oldQueue = new Queue('thumbnails-library', { connection: { url: container.getConnectionUrl() } })
+    const producer = createProducer()
+    const consumer = createConsumer()
+    const processJob = vi.fn<ProcessJob>().mockResolvedValue()
+
+    try {
+      await oldQueue.add('generate', { videoId: 1, path: 'old.mp4', size: 1, modifiedAt: 1 })
+      await producer.enqueue([job])
+      consumer.start(processJob)
+
+      await vi.waitFor(() => {
+        expect(processJob).toHaveBeenCalled()
+      })
+      await sleep(200)
+      expect(processJob.mock.calls.map(([{ path }]) => path)).toEqual(['a.mp4'])
+    } finally {
+      await consumer.stop(0)
+      await Promise.all([producer.close(), oldQueue.close()])
+    }
   })
 
   describe('shutdown', () => {

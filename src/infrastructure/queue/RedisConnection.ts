@@ -9,7 +9,7 @@ import { settlesWithin } from '#src/shared/utils/waiting'
 const PING_DEADLINE_MS = 5_000
 const REFUSED_LOGIN = /\b(NOAUTH|WRONGPASS|NOPERM)\b/
 
-export const createQueueName = (libraryId: string) => `thumbnails-${libraryId}`
+export const createQueueName = (libraryId: string) => `thumbnails-v2-${libraryId}`
 
 export default class RedisConnection {
   public readonly client: Redis

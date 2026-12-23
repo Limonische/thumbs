@@ -219,6 +219,7 @@ export default class VideoRepository extends DatabaseRepository {
             modifiedAt: sql`excluded."modifiedAt"`,
             status: sql`case when ${isChanged} then ${VideoStatus.PENDING} else ${videos.status} end`,
             lastError: sql`case when ${isChanged} then null else ${videos.lastError} end`,
+            thumbnailWidths: sql`case when ${isChanged} then '{}' else ${videos.thumbnailWidths} end`,
             unfinishedAttempts: sql`case when ${isChanged} then 0 else ${videos.unfinishedAttempts} end`,
             foundAt: sql`now()`,
             missingSince: null,
