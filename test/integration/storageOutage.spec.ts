@@ -16,6 +16,7 @@ import { FAKE_FFMPEG_PATH, startCli } from '#test/integration/runCli'
 
 const BUCKET = 'thumbnails'
 const VIDEO_COUNT = 10
+const THUMBNAIL_COUNT = VIDEO_COUNT * 3
 
 describe('storage outage', () => {
   let s3: StartedS3
@@ -74,7 +75,7 @@ describe('storage outage', () => {
     await expect.poll(countThumbnails, { timeout: 15_000, interval: 20 }).toBeGreaterThan(0)
     proxy.interrupt()
     await sleep(2_000)
-    expect(await countThumbnails()).toBeLessThan(VIDEO_COUNT)
+    expect(await countThumbnails()).toBeLessThan(THUMBNAIL_COUNT)
     proxy.restore()
 
     const { exitCode, stdout, stderr } = await completion
@@ -82,7 +83,7 @@ describe('storage outage', () => {
     expect(stdout).toContain(`${VIDEO_COUNT} generated, 0 failed`)
     expect(exitCode).toBe(0)
     expect(stderr).toContain('Waiting for an outage to end')
-    expect(await countThumbnails()).toBe(VIDEO_COUNT)
+    expect(await countThumbnails()).toBe(THUMBNAIL_COUNT)
 
     proxy.close()
 

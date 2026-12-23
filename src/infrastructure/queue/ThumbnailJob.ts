@@ -3,4 +3,5 @@ export type ThumbnailJob = {
   path: string
   size: number
   modifiedAt: number
+  widths: number[]
 }

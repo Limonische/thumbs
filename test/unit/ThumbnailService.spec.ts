@@ -93,19 +93,21 @@ describe('ThumbnailService', () => {
 
   const findVideo = async (path = 'trips/a.mp4') =>
     (await connection.database.select().from(videos).where(eq(videos.path, path)))[0]
+  const listStored = () => Object.fromEntries([...storage.files].map(([key, content]) => [key, content.toString()]))
   const listResults = async () =>
     (await connection.database.select().from(attempts).orderBy(attempts.id)).map(({ result }) => result)
 
-  it('stores the thumbnail and marks the video done', async () => {
+  it('stores a thumbnail in every width and marks the video done', async () => {
     const job = await addVideo()
 
     await createService().process(job, createContext())
 
     expect(starter.videoPaths).toEqual(['/videos/trips/a.mp4'])
-    expect(storage.files.get('trips/a.mp4.jpg')?.toString()).toBe('image 640')
+    expect(listStored()).toEqual({ 'trips/a.mp4.320.jpg': 'image 320', 'trips/a.mp4.640.jpg': 'image 640' })
     expect(await findVideo()).toMatchObject({
       status: VideoStatus.DONE,
-      thumbnailKey: 'trips/a.mp4.jpg',
+      thumbnailWidths: [320, 640],
+      thumbnailKeys: ['trips/a.mp4.320.jpg', 'trips/a.mp4.640.jpg'],
       thumbnailLocation: 'memory',
     })
     expect(await listResults()).toEqual([AttemptResult.SUCCEEDED])
@@ -114,6 +116,20 @@ describe('ThumbnailService', () => {
       durationMs: expect.any(Number) as number,
       isFinal: true,
     })
+  })
+
+  it('does not mark the video done before every width is stored', async () => {
+    const job = await addVideo()
+    const store = storage.store.bind(storage)
+
+    vi.spyOn(storage, 'store').mockImplementationOnce(store).mockRejectedValueOnce(new Error('rejected'))
+
+    await expect(createService().process(job, createContext())).rejects.toThrow('rejected')
+    expect(Object.keys(listStored())).toEqual(['trips/a.mp4.320.jpg'])
+    expect(await findVideo()).toMatchObject({ status: VideoStatus.PENDING, thumbnailWidths: [], thumbnailKeys: [] })
+
+    await createService().process(job, createContext())
+    expect(await findVideo()).toMatchObject({ status: VideoStatus.DONE, thumbnailWidths: [320, 640] })
   })
 
   it('skips a video that is gone', async () => {

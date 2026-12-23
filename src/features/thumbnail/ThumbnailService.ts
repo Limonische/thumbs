@@ -111,13 +111,23 @@ export default class ThumbnailService {
     try {
       if (!(await outages.run(() => this.isCurrent(job), signal))) return { result: AttemptResult.SUPERSEDED }
 
-      const thumbnailKey = createThumbnailKey(job.path)
+      const thumbnailKeys: string[] = []
 
-      for (const { path } of thumbnail.images) await outages.run(() => storage.store(thumbnailKey, path), signal)
+      for (const { width, path } of thumbnail.images) {
+        const key = createThumbnailKey(job.path, width)
+
+        await outages.run(() => storage.store(key, path), signal)
+        thumbnailKeys.push(key)
+      }
 
       return {
         result: AttemptResult.SUCCEEDED,
-        video: { status: VideoStatus.DONE, thumbnailKey, thumbnailLocation: storage.location },
+        video: {
+          status: VideoStatus.DONE,
+          thumbnailWidths: job.widths,
+          thumbnailKeys,
+          thumbnailLocation: storage.location,
+        },
       }
     } finally {
       await thumbnail.dispose()
@@ -130,7 +140,7 @@ export default class ThumbnailService {
     if (!(await this.isCurrent(job))) return null
 
     try {
-      return await generator.generate(sourceFolder.getPath(job.path), [640], signal)
+      return await generator.generate(sourceFolder.getPath(job.path), job.widths, signal)
     } catch (error) {
       if (!this.isInterruption(error)) await sourceFolder.assertAvailable()
 

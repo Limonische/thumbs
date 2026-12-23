@@ -29,6 +29,13 @@
       "when": 1797973627724,
       "tag": "0003_track-only-changes",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798024838416,
+      "tag": "0004_add-thumbnail-widths",
+      "breakpoints": true
     }
   ]
 }

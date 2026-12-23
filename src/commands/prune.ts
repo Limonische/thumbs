@@ -21,7 +21,7 @@ const formatPreview = ({ removable }: PruneSummary) => {
   if (!removable.length) return 'Nothing to remove'
 
   return [
-    `${formatCount(removable.length, 'thumbnail')} can be removed:`,
+    `The thumbnails of ${formatCount(removable.length, 'video')} can be removed:`,
     ...removable.map(path => `  ${path}`),
     'Run the command again with --apply to remove them',
   ].join('\n')
@@ -36,8 +36,8 @@ const formatStoredElsewhere = (storedElsewhere: string[]) =>
     const count = storedElsewhere.filter(other => other === location).length
 
     return (
-      `Kept ${formatCount(count, 'thumbnail')} stored in ${location}. ` +
-      `Run the command again with that storage to remove ${count === 1 ? 'it' : 'them'}\n`
+      `Kept the thumbnails of ${formatCount(count, 'video')} in ${location}. ` +
+      'Run the command again with that storage to remove them\n'
     )
   })
 
@@ -52,7 +52,7 @@ const report = (summary: PruneSummary, apply: boolean) => {
     return ExitCode.UNABLE
   }
 
-  if (apply) process.stdout.write(`Removed ${formatCount(summary.removed, 'thumbnail')}\n`)
+  if (apply) process.stdout.write(`Removed the thumbnails of ${formatCount(summary.removed, 'video')}\n`)
 
   return summary.failed || summary.storedElsewhere.length ? ExitCode.PARTIAL : ExitCode.SUCCESS
 }
@@ -70,7 +70,10 @@ const prune = (source: string | undefined, flags: PruneFlags) => async (context:
     const pruneService = new PruneService({ ...dependencies, videos })
     const { apply, force } = flags
 
-    return report(await pruneService.prune({ sourceDir, apply, force, signal: context.signal }), apply)
+    return report(
+      await pruneService.prune({ sourceDir, widths: config.widths, apply, force, signal: context.signal }),
+      apply,
+    )
   } finally {
     await connection.close()
   }

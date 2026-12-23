@@ -38,6 +38,7 @@ export type PruneServiceOptions = {
 
 export type PruneOptions = {
   sourceDir: string
+  widths: number[]
   apply: boolean
   force: boolean
   signal: AbortSignal
@@ -49,7 +50,7 @@ export default class PruneService {
     private readonly options: PruneServiceOptions = { retentionDays: 7, maxMissingRatio: 0.1, minMissingCount: 10 },
   ) {}
 
-  public async prune({ sourceDir, apply, force, signal }: PruneOptions): Promise<PruneSummary> {
+  public async prune({ sourceDir, widths, apply, force, signal }: PruneOptions): Promise<PruneSummary> {
     const { videos, sourceFolder } = this.dependencies
 
     await sourceFolder.assertAvailable()
@@ -72,7 +73,7 @@ export default class PruneService {
       signal.throwIfAborted()
 
       try {
-        if (await this.removeIfGone(video, sourceDir)) summary.removed++
+        if (await this.removeIfGone(video, sourceDir, widths)) summary.removed++
       } catch (error) {
         if (error instanceof UnavailableException) throw error
 
@@ -107,12 +108,16 @@ export default class PruneService {
     return { removable, storedElsewhere }
   }
 
-  private async findOtherLocation({ thumbnailKey, thumbnailLocation }: VideoRecord) {
+  private async findOtherLocation({ thumbnailKeys, thumbnailLocation }: VideoRecord) {
     const { storage } = this.dependencies
 
-    if (!thumbnailKey || !thumbnailLocation || thumbnailLocation === storage.location) return null
+    if (!thumbnailLocation || thumbnailLocation === storage.location) return null
 
-    return (await storage.exists(thumbnailKey)) ? null : thumbnailLocation
+    for (const key of thumbnailKeys) {
+      if (await storage.exists(key)) return null
+    }
+
+    return thumbnailLocation
   }
 
   private isSuspicious(missing: number, total: number) {
@@ -121,7 +126,7 @@ export default class PruneService {
     return missing > minMissingCount && missing > total * maxMissingRatio
   }
 
-  private async removeIfGone({ id, path, thumbnailKey }: VideoRecord, sourceDir: string) {
+  private async removeIfGone({ id, path, thumbnailKeys }: VideoRecord, sourceDir: string, widths: number[]) {
     const { videos, storage, fileSystem, sourceFolder } = this.dependencies
 
     if (await fileSystem.getFileInfo(join(sourceDir, path))) {
@@ -131,7 +136,10 @@ export default class PruneService {
     }
 
     await sourceFolder.assertAvailable()
-    await storage.delete(thumbnailKey ?? createThumbnailKey(path))
+
+    for (const key of new Set([...thumbnailKeys, ...widths.map(width => createThumbnailKey(path, width))])) {
+      await storage.delete(key)
+    }
 
     const isRemoved = await videos.removeMissing(id)
 

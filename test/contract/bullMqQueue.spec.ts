@@ -20,7 +20,7 @@ const LOCKS = { lockDurationMs: 30_000, stalledIntervalMs: 30_000 }
 const OPTIONS = { concurrency: 1, maxAttempts: 3, backoffMs: 20 }
 const UNREACHABLE_URL = 'redis://127.0.0.1:1'
 
-const job = { videoId: 1, path: 'a.mp4', size: 1, modifiedAt: 1 }
+const job = { videoId: 1, path: 'a.mp4', size: 1, modifiedAt: 1, widths: [640] }
 
 describe('BullMQ', () => {
   let container: StartedRedisContainer

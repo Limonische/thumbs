@@ -7,6 +7,8 @@ import ConfigurationException from '#src/shared/exceptions/ConfigurationExceptio
 
 const VIDEO_EXTENSIONS = ['mp4', 'mov', 'mkv', 'avi', 'webm', 'm4v', 'mpg', 'mpeg', 'wmv', 'flv', 'ts', 'm2ts', '3gp']
 
+const MIN_WIDTH = 16
+const MAX_WIDTH = 7_680
 const MAX_CONCURRENCY = 32
 const MAX_TIMER_SECONDS = 2_147_483
 
@@ -15,6 +17,12 @@ const defaultConcurrency = Math.min(MAX_CONCURRENCY, Math.max(1, Math.floor(avai
 const path = z.string().transform(value => resolve(value))
 
 const timerSeconds = z.coerce.number().max(MAX_TIMER_SECONDS, `must be at most ${MAX_TIMER_SECONDS} (24 days)`)
+
+const widths = z
+  .string()
+  .transform(value => value.split(',').map(Number))
+  .pipe(z.array(z.number().int().min(MIN_WIDTH).max(MAX_WIDTH)))
+  .transform(values => [...new Set(values)].sort((first, second) => first - second))
 
 const settingsSchema = z.object({
   SOURCE_DIR: path.optional(),
@@ -46,6 +54,7 @@ const settingsSchema = z.object({
     .string()
     .transform(value => value.split(',').map(extension => extension.trim().replace(/^\./, '').toLowerCase()))
     .default(VIDEO_EXTENSIONS),
+  THUMBNAIL_WIDTHS: widths.prefault('320,640,1280'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 })
 
@@ -90,6 +99,7 @@ const createConfig = (settings: Settings) => ({
   jobLockMs: settings.JOB_LOCK_SECONDS * 1_000,
   metricsPort: settings.METRICS_PORT,
   extensions: settings.VIDEO_EXTENSIONS,
+  widths: settings.THUMBNAIL_WIDTHS,
   logLevel: settings.LOG_LEVEL,
 })
 

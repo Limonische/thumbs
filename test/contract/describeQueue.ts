@@ -19,7 +19,13 @@ export type QueueUnderTest = {
 const WAIT_OPTIONS = { timeout: 5_000, interval: 10 }
 
 const createJobs = (count: number): ThumbnailJob[] =>
-  Array.from({ length: count }, (_, index) => ({ videoId: index, path: `${index}.mp4`, size: 1, modifiedAt: 1 }))
+  Array.from({ length: count }, (_, index) => ({
+    videoId: index,
+    path: `${index}.mp4`,
+    size: 1,
+    modifiedAt: 1,
+    widths: [640],
+  }))
 
 const waitForAbort = ({ signal }: AttemptContext) =>
   new Promise<void>((_, reject) => {
@@ -72,6 +78,7 @@ export const describeQueue = (name: string, createQueue: (options: QueueOptions)
         path: "trips/it's 100% ünïcode.mp4",
         size: 5_000_000_000,
         modifiedAt: 1_700_000_000_123,
+        widths: [320, 640],
       }
 
       consumer.start(processJob)

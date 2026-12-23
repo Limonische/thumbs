@@ -18,6 +18,7 @@ describe('loadConfig', () => {
       ffprobePath: 'ffprobe',
       concurrency: Math.min(32, Math.max(1, Math.floor(availableParallelism() / 2))),
       timeoutMs: 120_000,
+      widths: [320, 640, 1_280],
       logLevel: 'info',
     })
     expect(loadConfig({}, {}).extensions).toContain('mp4')
@@ -42,6 +43,10 @@ describe('loadConfig', () => {
       concurrency: 3,
       timeoutMs: 5_000,
     })
+  })
+
+  it('sorts the thumbnail widths and ignores repeated ones', () => {
+    expect(loadConfig({}, { THUMBNAIL_WIDTHS: '640, 320,640' }).widths).toEqual([320, 640])
   })
 
   it('reads the S3 settings', () => {
@@ -72,6 +77,10 @@ describe('loadConfig', () => {
   })
 
   it.each([
+    ['THUMBNAIL_WIDTHS', '0'],
+    ['THUMBNAIL_WIDTHS', '640,'],
+    ['THUMBNAIL_WIDTHS', '640,wide'],
+    ['THUMBNAIL_WIDTHS', '7681'],
     ['CONCURRENCY', '0'],
     ['CONCURRENCY', '33'],
     ['CONCURRENCY', 'many'],

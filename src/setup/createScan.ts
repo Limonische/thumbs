@@ -34,7 +34,7 @@ export const createScan = ({
   const scanService = new ScanService({ scanner, videos: database.videos, producer, storage, logger })
 
   return async () => {
-    const summary = await scanService.scan({ sourceDir, verify, signal })
+    const summary = await scanService.scan({ sourceDir, widths: config.widths, verify, signal })
 
     logger.info(summary, 'Scanned the source folder')
 

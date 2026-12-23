@@ -8,6 +8,7 @@ export type ConfigFlags = {
   timeout?: string
   interval?: string
   settle?: string
+  widths?: string
 }
 
 export const createConfigFromFlags = (flags: ConfigFlags, source?: string): AppConfig =>
@@ -20,6 +21,7 @@ export const createConfigFromFlags = (flags: ConfigFlags, source?: string): AppC
       TIMEOUT_SECONDS: flags.timeout,
       INTERVAL_SECONDS: flags.interval,
       SETTLE_SECONDS: flags.settle,
+      THUMBNAIL_WIDTHS: flags.widths,
     },
     process.env,
   )

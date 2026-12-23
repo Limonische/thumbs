@@ -6,6 +6,7 @@ import type { VideoRecord } from '#src/infrastructure/database/schema'
 import type VideoRepository from '#src/infrastructure/database/VideoRepository'
 import VideoStatus from '#src/infrastructure/database/VideoStatus'
 import type JobProducerInterface from '#src/infrastructure/queue/JobProducerInterface'
+import { createThumbnailKey } from '#src/infrastructure/storage/createThumbnailKey'
 import type ThumbnailStorageInterface from '#src/infrastructure/storage/ThumbnailStorageInterface'
 import { abortable, delay } from '#src/shared/utils/waiting'
 
@@ -32,6 +33,7 @@ export type ScanServiceOptions = {
 
 export type ScanOptions = {
   sourceDir: string
+  widths: number[]
   verify: boolean
   signal: AbortSignal
 }
@@ -91,46 +93,49 @@ export default class ScanService {
     if (batch.length) yield batch
   }
 
-  private async processBatch(batch: ScannedVideo[], { verify, signal }: ScanOptions) {
+  private async processBatch(batch: ScannedVideo[], options: ScanOptions) {
     const { videos } = this.dependencies
     const settlingIds = await videos.clearMissingByPath(
       batch.filter(({ isSettling }) => isSettling).map(({ path }) => path),
     )
     const records = await videos.record(batch.filter(({ isSettling }) => !isSettling))
-    const pending = records.filter(({ status }) => status === VideoStatus.PENDING)
+    const incomplete = await this.findIncomplete(records, options)
+    const queued = [...records.filter(({ status }) => status === VideoStatus.PENDING), ...incomplete]
 
-    if (verify) pending.push(...(await this.resetVideosWithoutThumbnail(records)))
+    await videos.markPending(incomplete.map(({ id }) => id))
+    await this.enqueue(queued, options)
 
-    await this.enqueue(pending, signal)
-
-    return { ids: [...settlingIds, ...records.map(({ id }) => id)], queued: pending.length }
+    return { ids: [...settlingIds, ...records.map(({ id }) => id)], queued: queued.length }
   }
 
-  private async enqueue(pending: VideoRecord[], signal: AbortSignal) {
-    if (!pending.length) return
+  private async enqueue(records: VideoRecord[], { widths, signal }: ScanOptions) {
+    if (!records.length) return
 
     await this.waitForCapacity(signal)
 
-    const jobs = pending.map(({ id, path, size, modifiedAt }) => ({ videoId: id, path, size, modifiedAt }))
+    const jobs = records.map(({ id, path, size, modifiedAt }) => ({ videoId: id, path, size, modifiedAt, widths }))
 
     await abortable(this.dependencies.producer.enqueue(jobs), signal)
   }
 
-  private async resetVideosWithoutThumbnail(records: VideoRecord[]) {
-    const { videos, storage } = this.dependencies
-
+  private async findIncomplete(records: VideoRecord[], options: ScanOptions) {
     const checks = records
       .filter(({ status }) => status === VideoStatus.DONE)
-      .map(async record => ({
-        record,
-        isStored: record.thumbnailKey !== null && (await storage.exists(record.thumbnailKey)),
-      }))
+      .map(async record => ({ record, isComplete: await this.isComplete(record, options) }))
 
-    const withoutThumbnail = (await Promise.all(checks)).filter(({ isStored }) => !isStored).map(({ record }) => record)
+    return (await Promise.all(checks)).filter(({ isComplete }) => !isComplete).map(({ record }) => record)
+  }
 
-    await videos.markPending(withoutThumbnail.map(({ id }) => id))
+  private async isComplete({ path, thumbnailWidths }: VideoRecord, { widths, verify }: ScanOptions) {
+    if (!widths.every(width => thumbnailWidths.includes(width))) return false
 
-    return withoutThumbnail
+    if (!verify) return true
+
+    for (const width of widths) {
+      if (!(await this.dependencies.storage.exists(createThumbnailKey(path, width)))) return false
+    }
+
+    return true
   }
 
   private async waitForCapacity(signal: AbortSignal) {

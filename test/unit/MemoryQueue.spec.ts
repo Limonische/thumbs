@@ -4,7 +4,7 @@ import type { ProcessJob } from '#src/infrastructure/queue/JobConsumerInterface'
 import MemoryQueue from '#src/infrastructure/queue/MemoryQueue'
 import { describeQueue } from '#test/contract/describeQueue'
 
-const job = { videoId: 1, path: 'a.mp4', size: 1, modifiedAt: 1 }
+const job = { videoId: 1, path: 'a.mp4', size: 1, modifiedAt: 1, widths: [640] }
 
 describeQueue('memory', options => {
   const queue = new MemoryQueue(options)

@@ -44,13 +44,17 @@ describe('PruneService', () => {
         size: 100,
         modifiedAt: 1_000,
         status: VideoStatus.DONE,
-        thumbnailKey: `${path}.jpg`,
+        thumbnailWidths: [320, 640],
+        thumbnailKeys: [`${path}.320.jpg`, `${path}.640.jpg`],
         thumbnailLocation: location,
         missingSince: daysMissing === null ? null : sql`now() - make_interval(days => ${daysMissing})`,
       })),
     )
 
-    for (const path of paths) storage.files.set(`${path}.jpg`, Buffer.from('image'))
+    for (const path of paths) {
+      storage.files.set(`${path}.320.jpg`, Buffer.from('image'))
+      storage.files.set(`${path}.640.jpg`, Buffer.from('image'))
+    }
   }
 
   const listVideos = async () =>
@@ -63,14 +67,14 @@ describe('PruneService', () => {
       fileSystem,
       sourceFolder: new SourceFolder(fileSystem, '/videos'),
       logger: silentLogger,
-    }).prune({ sourceDir: '/videos', apply, force, signal })
+    }).prune({ sourceDir: '/videos', widths: [320, 640], apply, force, signal })
 
   it('only lists removable videos unless told to apply', async () => {
     await addVideos(2, 8)
 
     expect(await prune({ apply: false })).toMatchObject({ removable: ['gone/0.mp4', 'gone/1.mp4'], removed: 0 })
     expect(await listVideos()).toHaveLength(2)
-    expect(storage.files.size).toBe(2)
+    expect(storage.files.size).toBe(4)
   })
 
   it('removes videos missing for more than 7 days from storage and database', async () => {
@@ -79,7 +83,20 @@ describe('PruneService', () => {
 
     expect(await prune()).toMatchObject({ removable: ['old/0.mp4'], removed: 1, failed: 0 })
     expect(await listVideos()).toEqual(['recent/0.mp4'])
-    expect([...storage.files.keys()]).toEqual(['recent/0.mp4.jpg'])
+    expect([...storage.files.keys()]).toEqual(['recent/0.mp4.320.jpg', 'recent/0.mp4.640.jpg'])
+  })
+
+  it('also removes images of widths that are no longer used, or that a crash left behind', async () => {
+    await addVideos(2, 8)
+    await connection.database
+      .update(videos)
+      .set({ thumbnailKeys: ['gone/0.mp4.1920.jpg'] })
+      .where(eq(videos.path, 'gone/0.mp4'))
+    storage.files.set('gone/0.mp4.1920.jpg', Buffer.from('image'))
+    await connection.database.update(videos).set({ thumbnailKeys: [] }).where(eq(videos.path, 'gone/1.mp4'))
+
+    expect(await prune()).toMatchObject({ removed: 2 })
+    expect([...storage.files.keys()]).toEqual([])
   })
 
   it.each([
@@ -127,7 +144,7 @@ describe('PruneService', () => {
     await expect(prune({ force: true })).rejects.toThrow(UnavailableException)
     await expect(prune({ apply: false })).rejects.toThrow(UnavailableException)
     expect(await listVideos()).toHaveLength(1)
-    expect(storage.files.size).toBe(1)
+    expect(storage.files.size).toBe(2)
   })
 
   it('stops when the source folder disconnects halfway', async () => {
@@ -148,7 +165,7 @@ describe('PruneService', () => {
 
     expect(await prune()).toMatchObject({ removed: 0 })
     expect(await videoRepository.countMissing()).toEqual({ missing: 0, total: 1 })
-    expect(storage.files.size).toBe(1)
+    expect(storage.files.size).toBe(2)
   })
 
   it('keeps a file that cannot be checked, and continues with the others', async () => {

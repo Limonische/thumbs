@@ -22,6 +22,9 @@ const listFiles = async (folder: string) =>
     .map(entry => join(entry.parentPath, entry.name).slice(folder.length + 1))
     .sort()
 
+const inEveryWidth = (...paths: string[]) =>
+  paths.flatMap(path => [320, 640, 1_280].map(width => `${path}.${width}.jpg`)).sort()
+
 let samples: string
 
 const createWorkspace = async () => {
@@ -103,7 +106,7 @@ describe.concurrent('thumbs run', () => {
     await rm(samples, { recursive: true })
   })
 
-  it('creates thumbnails in mirrored folders and reports failures', async ({
+  it('creates thumbnails in every width in mirrored folders and reports failures', async ({
     workspace: { videos, thumbnails, run },
   }) => {
     await createCorruptVideo(join(videos, 'corrupt.mp4'))
@@ -112,8 +115,24 @@ describe.concurrent('thumbs run', () => {
 
     expect(stdout).toContain('Found 4 videos: 3 generated, 1 failed, 0 unchanged')
     expect(exitCode).toBe(1)
-    expect(await listFiles(thumbnails)).toEqual(['UPPER.MP4.jpg', 'a.mp4.jpg', 'trips/b.mov.jpg'])
-    expect(await getImageSize(join(thumbnails, 'a.mp4.jpg'))).toMatchObject({ width: 640 })
+    expect(await listFiles(thumbnails)).toEqual(inEveryWidth('UPPER.MP4', 'a.mp4', 'trips/b.mov'))
+
+    for (const width of [320, 640, 1_280]) {
+      expect(await getImageSize(join(thumbnails, `a.mp4.${width}.jpg`))).toMatchObject({ width })
+    }
+  })
+
+  it('adds a new width to finished videos on the next run', async ({ workspace: { videos, thumbnails, run } }) => {
+    const env = { FFMPEG_PATH: FAKE_FFMPEG_PATH }
+
+    expect((await run([videos, '--widths', '320'], env)).stdout).toContain('3 generated')
+    expect(await listFiles(thumbnails)).toEqual(['UPPER.MP4.320.jpg', 'a.mp4.320.jpg', 'trips/b.mov.320.jpg'])
+
+    expect((await run([videos], { ...env, THUMBNAIL_WIDTHS: '320,640' })).stdout).toContain('3 generated')
+    expect(await listFiles(thumbnails)).toHaveLength(6)
+
+    expect((await run([videos, '--widths', '640'], env)).stdout).toContain('0 generated, 0 failed, 3 unchanged')
+    expect(await listFiles(thumbnails)).toHaveLength(6)
   })
 
   it('does nothing on a second run, then processes a video that changed', async ({
@@ -147,11 +166,11 @@ describe.concurrent('thumbs run', () => {
 
   it('restores deleted thumbnails when asked to verify', async ({ workspace: { videos, thumbnails, run } }) => {
     await run()
-    await rm(join(thumbnails, 'a.mp4.jpg'))
+    await rm(join(thumbnails, 'a.mp4.640.jpg'))
 
     expect((await run()).stdout).toContain('0 generated')
     expect((await run([videos, '--verify'])).stdout).toContain('1 generated')
-    await expect(access(join(thumbnails, 'a.mp4.jpg'))).resolves.toBeUndefined()
+    await expect(access(join(thumbnails, 'a.mp4.640.jpg'))).resolves.toBeUndefined()
   })
 
   it('does not scan its own output', async ({ workspace: { videos, run } }) => {
@@ -223,7 +242,7 @@ describe.concurrent('thumbs run', () => {
 
     expect(exitCode).toBe(0)
     expect(stdout).toMatch(/Found 4 videos: [123] generated, 0 failed/)
-    expect(await listFiles(thumbnails)).toHaveLength(4)
+    expect(await listFiles(thumbnails)).toEqual(inEveryWidth('0.mp4', '1.mp4', '2.mp4', '3.mp4'))
   })
 
   it('can be started again straight after being killed', async ({
@@ -241,7 +260,7 @@ describe.concurrent('thumbs run', () => {
     await completion
 
     expect(await run([videos], { ...env, FAKE_FFMPEG_SECONDS: '0' })).toMatchObject({ exitCode: 0 })
-    expect(await listFiles(thumbnails)).toHaveLength(3)
+    expect(await listFiles(thumbnails)).toEqual(inEveryWidth('0.mp4', '1.mp4', '2.mp4'))
   })
 
   it('refuses to share its embedded database with a second run', async ({
@@ -270,9 +289,9 @@ describe.concurrent('thumbs run', () => {
       env: { FFMPEG_PATH: FAKE_FFMPEG_PATH },
     })
 
-    await expect.poll(() => listFiles(thumbnails).catch(() => []), POLL).toHaveLength(3)
+    await expect.poll(() => listFiles(thumbnails).catch(() => []), POLL).toHaveLength(9)
     await writeFile(join(videos, 'late.mp4'), 'video')
-    await expect.poll(() => listFiles(thumbnails), POLL).toContain('late.mp4.jpg')
+    await expect.poll(() => listFiles(thumbnails), POLL).toContain('late.mp4.1280.jpg')
 
     process.kill('SIGTERM')
     expect((await completion).exitCode).toBe(0)
@@ -318,11 +337,11 @@ describe.concurrent('thumbs run', () => {
     await connection.close()
 
     expect(await prune()).toMatchObject({ exitCode: 0, stdout: expect.stringContaining('  a.mp4\n') as string })
-    expect(await listFiles(thumbnails)).toContain('a.mp4.jpg')
+    expect(await listFiles(thumbnails)).toEqual(inEveryWidth('UPPER.MP4', 'a.mp4', 'trips/b.mov'))
     expect(await runCli(['prune', folder, '--apply'], { cwd: folder })).toMatchObject({ exitCode: 2 })
 
-    expect(await prune('--apply')).toMatchObject({ exitCode: 0, stdout: 'Removed 1 thumbnail\n' })
-    expect(await listFiles(thumbnails)).toEqual(['UPPER.MP4.jpg', 'trips/b.mov.jpg'])
+    expect(await prune('--apply')).toMatchObject({ exitCode: 0, stdout: 'Removed the thumbnails of 1 video\n' })
+    expect(await listFiles(thumbnails)).toEqual(inEveryWidth('UPPER.MP4', 'trips/b.mov'))
   })
 
   it('keeps thumbnails that an earlier run stored in another folder', async ({
@@ -344,13 +363,16 @@ describe.concurrent('thumbs run', () => {
 
     expect(await prune('--apply')).toMatchObject({
       exitCode: 1,
-      stdout: 'Removed 0 thumbnails\n',
-      stderr: `Kept 1 thumbnail stored in ${other}. Run the command again with that storage to remove it\n`,
+      stdout: 'Removed the thumbnails of 0 videos\n',
+      stderr: `Kept the thumbnails of 1 video in ${other}. Run the command again with that storage to remove them\n`,
     })
-    expect(await listFiles(other)).toContain('a.mp4.jpg')
+    expect(await listFiles(other)).toEqual(inEveryWidth('UPPER.MP4', 'a.mp4', 'trips/b.mov'))
 
-    expect(await prune('--apply', '--output', other)).toMatchObject({ exitCode: 0, stdout: 'Removed 1 thumbnail\n' })
-    expect(await listFiles(other)).not.toContain('a.mp4.jpg')
+    expect(await prune('--apply', '--output', other)).toMatchObject({
+      exitCode: 0,
+      stdout: 'Removed the thumbnails of 1 video\n',
+    })
+    expect(await listFiles(other)).toEqual(inEveryWidth('UPPER.MP4', 'trips/b.mov'))
   })
 
   it('does not create a database just to show its status', async ({ workspace: { folder } }) => {

@@ -21,6 +21,7 @@ export const addProcessingOptions = (command: Command) =>
 
 export const addScanOptions = (command: Command) =>
   command
+    .option('--widths <pixels>', 'thumbnail widths, separated by commas (THUMBNAIL_WIDTHS, default 320,640,1280)')
     .option('--verify', 'also restore thumbnails missing from storage', false)
     .option('--relocate', 'accept that the source folder has moved', false)
     .option('-w, --watch', 'keep scanning for new and changed videos', false)

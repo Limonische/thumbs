@@ -17,7 +17,7 @@ export type AttemptOutcome = {
   result: AttemptResult
   errorOutput?: string
   video?:
-    | { status: VideoStatus.DONE; thumbnailKey: string; thumbnailLocation: string }
+    | { status: VideoStatus.DONE; thumbnailWidths: number[]; thumbnailKeys: string[]; thumbnailLocation: string }
     | { status: VideoStatus.FAILED; error: string }
 }
 
@@ -66,6 +66,10 @@ export default class AttemptRepository extends DatabaseRepository {
 
     if (video.status === VideoStatus.FAILED) return { status: video.status, lastError: video.error }
 
-    return { ...video, lastError: null }
+    return {
+      ...video,
+      thumbnailKeys: sql`array(select distinct unnest(${videos.thumbnailKeys} || ${sql.param(video.thumbnailKeys)}::text[]))`,
+      lastError: null,
+    }
   }
 }

@@ -1,4 +1,3 @@
-import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import ScanService from '#src/features/scan/ScanService'
@@ -36,7 +35,12 @@ describe('ScanService', () => {
     await connection.close()
   })
 
-  const scan = async ({ settleMs = 0, verify = false, signal = new AbortController().signal } = {}) => {
+  const scan = async ({
+    settleMs = 0,
+    verify = false,
+    widths = [320, 640],
+    signal = new AbortController().signal,
+  } = {}) => {
     const service = new ScanService(
       {
         scanner: new VideoScanner(fileSystem, { extensions: ['mp4'], excludedPaths: [], settleMs }),
@@ -48,11 +52,13 @@ describe('ScanService', () => {
       { batchSize: 500, maxWaiting: 10_000, pollMs: 5 },
     )
 
-    return await service.scan({ sourceDir: '/videos', verify, signal })
+    return await service.scan({ sourceDir: '/videos', widths, verify, signal })
   }
 
   const setStatus = async (status: VideoStatus) => {
-    await connection.database.update(videos).set({ status, thumbnailKey: status === VideoStatus.DONE ? 'key' : null })
+    await connection.database
+      .update(videos)
+      .set({ status, thumbnailWidths: status === VideoStatus.DONE ? [320, 640] : [] })
   }
 
   const listMissing = async () => {
@@ -72,6 +78,7 @@ describe('ScanService', () => {
       path: 'a.mp4',
       size: 5,
       modifiedAt: 7,
+      widths: [320, 640],
     })
   })
 
@@ -95,6 +102,26 @@ describe('ScanService', () => {
 
     fileSystem.addFile('/videos/a.mp4', { size: 101 })
     expect(await scan()).toMatchObject({ found: 1, queued: 1 })
+  })
+
+  it('queues finished videos again when a width is added, but not when one is removed', async () => {
+    fileSystem.addFile('/videos/a.mp4')
+    await scan()
+    await setStatus(VideoStatus.DONE)
+    producer.batches = []
+
+    expect(await scan({ widths: [640] })).toMatchObject({ queued: 0 })
+    expect(await scan({ widths: [320, 640, 1_280] })).toMatchObject({ queued: 1 })
+    expect(producer.batches).toMatchObject([[{ path: 'a.mp4', widths: [320, 640, 1_280] }]])
+    expect(await connection.database.select().from(videos)).toMatchObject([{ status: VideoStatus.PENDING }])
+  })
+
+  it('leaves failed videos alone when a width is added', async () => {
+    fileSystem.addFile('/videos/a.mp4')
+    await scan()
+    await setStatus(VideoStatus.FAILED)
+
+    expect(await scan({ widths: [1_280] })).toMatchObject({ queued: 0 })
   })
 
   it('works in batches of 500', async () => {
@@ -203,11 +230,10 @@ describe('ScanService', () => {
     fileSystem.addFile('/videos/a.mp4')
     fileSystem.addFile('/videos/b.mp4')
     await scan()
-    await connection.database
-      .update(videos)
-      .set({ status: VideoStatus.DONE, thumbnailKey: sql`${videos.path} || '.jpg'` })
-    storage.files.set('a.mp4.jpg', Buffer.from('image'))
+    await setStatus(VideoStatus.DONE)
     producer.batches = []
+
+    for (const key of ['a.mp4.320.jpg', 'a.mp4.640.jpg', 'b.mp4.320.jpg']) storage.files.set(key, Buffer.from('image'))
 
     await scan()
     expect(producer.queuedPaths).toEqual([])
