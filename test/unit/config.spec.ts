@@ -24,6 +24,11 @@ describe('loadConfig', () => {
     expect(loadConfig({}, {}).extensions).toContain('mp4')
   })
 
+  it('does not take TypeScript files for videos, unless asked to', () => {
+    expect(loadConfig({}, {}).extensions).not.toContain('ts')
+    expect(loadConfig({}, { VIDEO_EXTENSIONS: 'mp4,ts' }).extensions).toEqual(['mp4', 'ts'])
+  })
+
   it('prefers flags over the environment', () => {
     const config = loadConfig({ OUTPUT_DIR: '/flag' }, { OUTPUT_DIR: '/environment', DATA_DIR: '/data' })
 

@@ -5,7 +5,7 @@ import { z } from 'zod'
 
 import ConfigurationException from '#src/shared/exceptions/ConfigurationException'
 
-const VIDEO_EXTENSIONS = ['mp4', 'mov', 'mkv', 'avi', 'webm', 'm4v', 'mpg', 'mpeg', 'wmv', 'flv', 'ts', 'm2ts', '3gp']
+const VIDEO_EXTENSIONS = ['mp4', 'mov', 'mkv', 'avi', 'webm', 'm4v', 'mpg', 'mpeg', 'wmv', 'flv', 'm2ts', '3gp']
 
 const MIN_WIDTH = 16
 const MAX_WIDTH = 3_840
