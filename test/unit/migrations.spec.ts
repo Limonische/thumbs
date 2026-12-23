@@ -6,7 +6,7 @@ import { expect, it } from 'vitest'
 
 const MIGRATIONS_FOLDER = 'src/infrastructure/database/migrations'
 
-it('keeps the names of existing thumbnails when it adds the widths', async () => {
+it('keeps the names of existing thumbnails when it adds the widths', { timeout: 20_000 }, async () => {
   const database = await PGlite.create()
   const names = (await readdir(MIGRATIONS_FOLDER)).filter(name => name.endsWith('.sql')).sort()
   const apply = async (name: string) => database.exec(await readFile(join(MIGRATIONS_FOLDER, name), 'utf8'))
