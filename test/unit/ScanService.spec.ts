@@ -4,6 +4,7 @@ import ScanService from '#src/features/scan/ScanService'
 import VideoScanner from '#src/features/scan/VideoScanner'
 import { videos } from '#src/infrastructure/database/schema'
 import VideoRepository from '#src/infrastructure/database/VideoRepository'
+import InterruptedException from '#src/shared/exceptions/InterruptedException'
 import VideoStatus from '#src/infrastructure/database/VideoStatus'
 import type { TestDatabase } from '#test/helpers/createTestDatabase'
 import { createTestDatabase } from '#test/helpers/createTestDatabase'
@@ -155,7 +156,7 @@ describe('ScanService', () => {
     const scanning = scan({ signal: controller.signal })
 
     setTimeout(() => {
-      controller.abort()
+      controller.abort(new InterruptedException())
     }, 20)
 
     await expect(scanning).rejects.toThrow()

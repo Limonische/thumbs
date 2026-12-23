@@ -97,14 +97,12 @@ const processLibrary = async ({ dependencies, database, flags, signal }: RunOpti
     await printSummary(summary, observer, database)
 
     return observer.failed || summary.unreadablePaths.length ? ExitCode.PARTIAL : ExitCode.SUCCESS
-  } catch (error) {
-    throw outage.signal.aborted ? outage.signal.reason : error
   } finally {
     await queue.stop(signal.aborted ? config.shutdownMs : 0)
   }
 }
 
-const run = (source: string | undefined, flags: RunFlags) => async (context: CommandContext) => {
+const run = async (source: string | undefined, flags: RunFlags, context: CommandContext) => {
   const dependencies = await createDependencies(createConfigFromFlags(flags, source), context.watchStuckOperations)
   const { config, sourceDir, sourceFolder } = dependencies
 
@@ -134,6 +132,6 @@ export const registerRunCommand = (program: Command) => {
   addScanOptions(command)
 
   command.action(async (source: string | undefined, flags: RunFlags) => {
-    await executeCommand(run(source, flags))
+    await executeCommand(context => run(source, flags, context))
   })
 }

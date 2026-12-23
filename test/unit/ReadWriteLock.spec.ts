@@ -82,7 +82,7 @@ describe('ReadWriteLock', () => {
     const waiting = lock.runExclusive(exclusive.run, controller.signal)
 
     void lock.runShared(later.run, signal)
-    controller.abort()
+    controller.abort(new InterruptedException())
 
     await expect(waiting).rejects.toThrow(InterruptedException)
     await flush()

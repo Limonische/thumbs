@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import WatchService from '#src/features/scan/WatchService'
+import InterruptedException from '#src/shared/exceptions/InterruptedException'
 import SourceUnreadableException from '#src/infrastructure/filesystem/SourceUnreadableException'
 import { silentLogger } from '#test/helpers/silentLogger'
 
@@ -58,7 +59,7 @@ describe('WatchService', () => {
     const watching = createService(scan).watch(controller.signal)
 
     await vi.advanceTimersByTimeAsync(1_000)
-    controller.abort()
+    controller.abort(new InterruptedException())
 
     await expect(watching).resolves.toBeUndefined()
     expect(scan).toHaveBeenCalledOnce()

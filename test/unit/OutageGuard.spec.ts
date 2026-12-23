@@ -75,7 +75,9 @@ describe('OutageGuard', () => {
   it('stops waiting when interrupted, but always tries once', async () => {
     const operation = vi.fn(() => Promise.reject(new UnavailableException('storage is down')))
 
-    await expect(createGuard().run(operation, AbortSignal.abort())).rejects.toThrow(InterruptedException)
+    await expect(createGuard().run(operation, AbortSignal.abort(new InterruptedException()))).rejects.toThrow(
+      InterruptedException,
+    )
     expect(operation).toHaveBeenCalledOnce()
     await expect(createGuard().run(() => Promise.resolve('stored'), AbortSignal.abort())).resolves.toBe('stored')
   })
@@ -89,7 +91,7 @@ describe('OutageGuard', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(onSettled).not.toHaveBeenCalled()
 
-    controller.abort()
+    controller.abort(new InterruptedException())
     await vi.advanceTimersByTimeAsync(999)
     expect(onSettled).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
@@ -101,7 +103,7 @@ describe('OutageGuard', () => {
     const operation = Promise.withResolvers<string>()
     const running = createGuard().run(() => operation.promise, controller.signal)
 
-    controller.abort()
+    controller.abort(new InterruptedException())
     await vi.advanceTimersByTimeAsync(500)
     operation.resolve('stored')
 

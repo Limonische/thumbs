@@ -1,11 +1,11 @@
-import InterruptedException from '#src/shared/exceptions/InterruptedException'
+import { toError } from '#src/shared/utils/errors'
 
 export const abortable = async <T>(operation: Promise<T>, signal: AbortSignal) => {
-  if (signal.aborted) throw new InterruptedException()
+  signal.throwIfAborted()
 
   const { promise: aborted, reject } = Promise.withResolvers<never>()
   const onAbort = () => {
-    reject(new InterruptedException())
+    reject(toError(signal.reason))
   }
 
   signal.addEventListener('abort', onAbort)
@@ -18,7 +18,7 @@ export const abortable = async <T>(operation: Promise<T>, signal: AbortSignal) =
 }
 
 export const delay = async (durationMs: number, signal?: AbortSignal) => {
-  if (signal?.aborted) throw new InterruptedException()
+  signal?.throwIfAborted()
 
   const { promise, resolve, reject } = Promise.withResolvers<undefined>()
 
@@ -26,7 +26,7 @@ export const delay = async (durationMs: number, signal?: AbortSignal) => {
     resolve(undefined)
   }, durationMs)
   const onAbort = () => {
-    reject(new InterruptedException())
+    reject(toError(signal?.reason))
   }
 
   signal?.addEventListener('abort', onAbort)

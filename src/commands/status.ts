@@ -10,7 +10,7 @@ import { openDatabase } from '#src/infrastructure/database/openDatabase'
 
 const MAX_FAILURES = 20
 
-const showStatus = (flags: ConfigFlags) => async () => {
+const showStatus = async (flags: ConfigFlags) => {
   const { videos, connection } = await openDatabase(createConfigFromFlags(flags), { mustExist: true })
 
   try {
@@ -30,6 +30,6 @@ export const registerStatusCommand = (program: Command) => {
   addDataOption(command)
 
   command.action(async (flags: ConfigFlags) => {
-    await executeCommand(showStatus(flags))
+    await executeCommand(() => showStatus(flags))
   })
 }

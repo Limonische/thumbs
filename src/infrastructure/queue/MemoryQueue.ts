@@ -70,7 +70,7 @@ export default class MemoryQueue implements JobProducerInterface, JobConsumerInt
     const activeJobs = Promise.all(this.active)
 
     if (!(await settlesWithin(activeJobs, deadlineMs))) {
-      this.shutdown.abort()
+      this.shutdown.abort(new InterruptedException())
       await settlesWithin(activeJobs, INTERRUPTED_JOBS_DEADLINE_MS)
     }
 

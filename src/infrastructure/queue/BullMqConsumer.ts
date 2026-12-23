@@ -51,7 +51,9 @@ export default class BullMqConsumer implements JobConsumerInterface {
       stalledInterval: stalledIntervalMs,
       maxStalledCount: MAX_STALLED_COUNT,
     })
-    this.worker.on('error', this.connection.reportQueueError)
+    this.worker.on('error', error => {
+      this.connection.reportQueueError(error)
+    })
   }
 
   public async stop(deadlineMs: number) {

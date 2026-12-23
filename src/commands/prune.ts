@@ -57,7 +57,7 @@ const report = (summary: PruneSummary, apply: boolean) => {
   return summary.failed || summary.storedElsewhere.length ? ExitCode.PARTIAL : ExitCode.SUCCESS
 }
 
-const prune = (source: string | undefined, flags: PruneFlags) => async (context: CommandContext) => {
+const prune = async (source: string | undefined, flags: PruneFlags, context: CommandContext) => {
   const { config, sourceDir, ...dependencies } = await createDependencies(
     createConfigFromFlags(flags, source),
     context.watchStuckOperations,
@@ -89,6 +89,6 @@ export const registerPruneCommand = (program: Command) => {
     .option('--apply', 'remove the thumbnails instead of listing them', false)
     .option('--force', 'remove them even if a large part of the videos is missing', false)
     .action(async (source: string | undefined, flags: PruneFlags) => {
-      await executeCommand(prune(source, flags))
+      await executeCommand(context => prune(source, flags, context))
     })
 }

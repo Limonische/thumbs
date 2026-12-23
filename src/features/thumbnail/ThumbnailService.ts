@@ -11,7 +11,7 @@ import VideoStatus from '#src/infrastructure/database/VideoStatus'
 import type SourceFolder from '#src/infrastructure/filesystem/SourceFolder'
 import type ProcessingObserverInterface from '#src/infrastructure/metrics/ProcessingObserverInterface'
 import { createJobId } from '#src/infrastructure/queue/createJobId'
-import type { AttemptContext, ProcessJob } from '#src/infrastructure/queue/JobConsumerInterface'
+import type { AttemptContext } from '#src/infrastructure/queue/JobConsumerInterface'
 import type { ThumbnailJob } from '#src/infrastructure/queue/ThumbnailJob'
 import { createThumbnailKey } from '#src/infrastructure/storage/createThumbnailKey'
 import type ThumbnailStorageInterface from '#src/infrastructure/storage/ThumbnailStorageInterface'
@@ -45,7 +45,7 @@ type JobResult = {
 export default class ThumbnailService {
   constructor(private readonly dependencies: ThumbnailServiceDependencies) {}
 
-  public readonly process: ProcessJob = async (job, context) => {
+  public async process(job: ThumbnailJob, context: AttemptContext) {
     const { observer, stuck, outages, logger } = this.dependencies
     const startedAt = performance.now()
 

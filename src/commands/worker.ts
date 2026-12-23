@@ -74,7 +74,7 @@ const processQueue = async ({ dependencies, database, libraryId, redisUrl, signa
   try {
     const metricsPort = await metricsServer.start(config.metricsPort)
 
-    consumer.start(thumbnailService.process)
+    consumer.start((job, context) => thumbnailService.process(job, context))
     logger.info({ sourceDir, concurrency, metricsPort }, 'Waiting for jobs')
 
     if (!signal.aborted) await once(signal, 'abort')
@@ -84,7 +84,7 @@ const processQueue = async ({ dependencies, database, libraryId, redisUrl, signa
   }
 }
 
-const work = (source: string | undefined, flags: ConfigFlags) => async (context: CommandContext) => {
+const work = async (source: string | undefined, flags: ConfigFlags, context: CommandContext) => {
   const dependencies = await createDependencies(createConfigFromFlags(flags, source), context.watchStuckOperations)
   const { config, logger } = dependencies
   const { signal } = context
@@ -118,6 +118,6 @@ export const registerWorkerCommand = (program: Command) => {
   addProcessingOptions(command)
 
   command.action(async (source: string | undefined, flags: ConfigFlags) => {
-    await executeCommand(work(source, flags))
+    await executeCommand(context => work(source, flags, context))
   })
 }

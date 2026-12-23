@@ -57,7 +57,7 @@ export default class RedisConnection {
     this.client.disconnect()
   }
 
-  public readonly reportQueueError = (error: Error) => {
+  public reportQueueError(error: Error) {
     if (this.client.status === 'ready') this.logger?.warn({ error }, 'The queue reported an error')
   }
 }

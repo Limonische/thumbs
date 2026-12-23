@@ -198,15 +198,27 @@ describe('ThumbnailGenerator', () => {
     const generating = generate(vi.fn(), controller.signal)
     const process = await starter.waitForStart()
 
-    controller.abort()
+    controller.abort(new InterruptedException())
 
     await expect(generating).rejects.toThrow(InterruptedException)
     expect(process.isKilled).toBe(true)
     expect(await listTemporaryFolders()).toEqual([])
   })
 
+  it('kills the process whatever the reason for the interruption is', async () => {
+    const controller = new AbortController()
+    const reason = new Error('the disk is full')
+    const generating = generate(vi.fn(), controller.signal)
+    const process = await starter.waitForStart()
+
+    controller.abort(reason)
+
+    await expect(generating).rejects.toBe(reason)
+    expect(process.isKilled).toBe(true)
+  })
+
   it('does not start a process when already interrupted', async () => {
-    await expect(generate(succeed, AbortSignal.abort())).rejects.toThrow(InterruptedException)
+    await expect(generate(succeed, AbortSignal.abort(new InterruptedException()))).rejects.toThrow(InterruptedException)
     expect(starter.processes).toEqual([])
   })
 })

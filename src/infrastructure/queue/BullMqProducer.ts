@@ -36,7 +36,9 @@ export default class BullMqProducer implements JobProducerInterface {
         removeOnFail: true,
       },
     })
-    this.queue.on('error', this.connection.reportQueueError)
+    this.queue.on('error', error => {
+      this.connection.reportQueueError(error)
+    })
   }
 
   public async enqueue(jobs: ThumbnailJob[]) {

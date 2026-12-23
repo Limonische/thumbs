@@ -8,7 +8,7 @@ import { formatCount } from '#src/commands/utils/formatCount'
 import { addDataOption } from '#src/commands/utils/options'
 import { openDatabase } from '#src/infrastructure/database/openDatabase'
 
-const retryFailed = (flags: ConfigFlags) => async () => {
+const retryFailed = async (flags: ConfigFlags) => {
   const { videos, connection } = await openDatabase(createConfigFromFlags(flags), { mustExist: true })
 
   try {
@@ -28,6 +28,6 @@ export const registerRetryFailedCommand = (program: Command) => {
   addDataOption(command)
 
   command.action(async (flags: ConfigFlags) => {
-    await executeCommand(retryFailed(flags))
+    await executeCommand(() => retryFailed(flags))
   })
 }

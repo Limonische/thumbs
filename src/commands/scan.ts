@@ -18,7 +18,7 @@ import { createScan } from '#src/setup/createScan'
 
 type ScanCommandFlags = ConfigFlags & ScanFlags
 
-const scanLibrary = (source: string | undefined, flags: ScanCommandFlags) => async (context: CommandContext) => {
+const scanLibrary = async (source: string | undefined, flags: ScanCommandFlags, context: CommandContext) => {
   const dependencies = await createDependencies(createConfigFromFlags(flags, source), context.watchStuckOperations)
   const { config, sourceDir, sourceFolder, logger } = dependencies
   const { signal } = context
@@ -62,6 +62,6 @@ export const registerScanCommand = (program: Command) => {
   addScanOptions(command)
 
   command.action(async (source: string | undefined, flags: ScanCommandFlags) => {
-    await executeCommand(scanLibrary(source, flags))
+    await executeCommand(context => scanLibrary(source, flags, context))
   })
 }

@@ -9,7 +9,6 @@ import type ThumbnailProcessInterface from '#src/features/thumbnail/ThumbnailPro
 import type { StartThumbnailProcess, ThumbnailImage } from '#src/features/thumbnail/ThumbnailProcessInterface'
 import UnusableVideoException from '#src/features/thumbnail/UnusableVideoException'
 import { IMAGE_EXTENSION } from '#src/infrastructure/storage/imageFormat'
-import InterruptedException from '#src/shared/exceptions/InterruptedException'
 import UnavailableException from '#src/shared/exceptions/UnavailableException'
 import type StuckOperationsTracker from '#src/shared/resilience/StuckOperationsTracker'
 import { settlesWithin } from '#src/shared/utils/waiting'
@@ -57,7 +56,7 @@ export default class ThumbnailGenerator {
   }
 
   private async createImages(videoPath: string, images: ThumbnailImage[], signal: AbortSignal) {
-    if (signal.aborted) throw new InterruptedException()
+    signal.throwIfAborted()
 
     const process = this.startProcess(videoPath, images)
     const exitCode = await this.waitForExit(process, signal)
@@ -80,7 +79,7 @@ export default class ThumbnailGenerator {
     try {
       if (await settlesWithin(completion, this.options.timeoutMs, signal)) return await completion
     } catch (error) {
-      if (error instanceof InterruptedException) await this.terminate(process, completion)
+      if (signal.aborted) await this.terminate(process, completion)
 
       throw error
     }

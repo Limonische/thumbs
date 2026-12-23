@@ -268,7 +268,7 @@ describe('ThumbnailService', () => {
     const processing = createService().process(job, createContext({ signal: controller.signal }))
 
     await expect.poll(() => store.mock.calls.length).toBe(1)
-    controller.abort()
+    controller.abort(new InterruptedException())
 
     await expect(processing).rejects.toThrow(InterruptedException)
     expect(await listResults()).toEqual([AttemptResult.INTERRUPTED])
@@ -410,7 +410,7 @@ describe('ThumbnailService', () => {
     const controller = new AbortController()
 
     starter.behaviour = () => {
-      controller.abort()
+      controller.abort(new InterruptedException())
     }
 
     await expect(
