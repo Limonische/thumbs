@@ -163,6 +163,9 @@ PGlite allows one process at a time, so commands take a lock. It is a folder, be
 
 ## Next steps
 
-- **Better frames:** a face detection or aesthetics model could replace `scoreFrame`.
+- **Another use case, screen recordings:** the frame choice is tuned for films and series, and prefers detailed, colourful frames. Work on a screen is mostly plain, so an editor or a document scores close to 0. In a simulated recording with 45 seconds of code and 15 seconds of a lock screen, the lock screen became the thumbnail. Tailoring the service to recordings could mean:
+  - **A typical frame:** choose the screen that is shown most of the time, and skip lock screens and idle time. Later, a model could recognise which frame represents the work best. Either one only changes `BestFrameProcess` and `scoreFrame`.
+  - **A timeline:** create a thumbnail every few minutes, because one image cannot summarise hours of work. The job and the file name would contain the time, as they contain the width today.
+  - **Privacy:** blur passwords and messages before an image is stored.
 - **An API or a web page:** `VideoRepository.ts` already answers what exists and what failed.
 - **Kubernetes:** the image, health checks and shutdown are ready. Scale workers on `thumbnails_waiting`.
